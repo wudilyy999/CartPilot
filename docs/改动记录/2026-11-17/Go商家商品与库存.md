@@ -1,5 +1,8 @@
 # Go 商家商品与库存
 
+> 2026-11-23 归档核对：本机缺少下列历史原件目录。相关文件名保留为文本，本文的旧测试结果仅供追溯。
+> 2026-11-17-go-merchant-fix1, 2026-11-17-go-merchant-rr
+
 分支 `codex/go-catalog-merchant`（独立工作区），已变基到主线 `codex/go-platform` 的 `7ae79e3`，未推送。主线目前已到 `a2cc115`，本分支尚未再次变基。
 
 ## 需求
@@ -274,7 +277,7 @@
 
 ## 审阅修复（第1轮）
 
-审阅对象是本记录合入主线后的代码（基线 `1774f09`），共发现 5 个 P1 问题，在分支 `codex/fix-merchant-catalog` 上逐个修复。每个问题都先写能复现的测试，在修复前的代码（修复提交的父提交）上运行并保存失败输出，再修复并确认通过。修复前三个服务的测试全部通过：[baseline-before-fix.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/baseline-before-fix.txt)。下面的结论都来自单元与集成测试（testcontainers MySQL）。
+审阅对象是本记录合入主线后的代码（基线 `1774f09`），共发现 5 个 P1 问题，在分支 `codex/fix-merchant-catalog` 上逐个修复。每个问题都先写能复现的测试，在修复前的代码（修复提交的父提交）上运行并保存失败输出，再修复并确认通过。修复前三个服务的测试全部通过：`baseline-before-fix.txt`。下面的结论都来自单元与集成测试（testcontainers MySQL）。
 
 ### 1. 先下架再改内容可绕过审核（`b5cb7a9`）
 
@@ -282,8 +285,8 @@
 - **触发条件**：商家先把商品下架到 `in_warehouse`，或者商品被运营强制下架为 `taken_down`。这时修改标题、类目、图片会直接写入线上，还能删掉必填属性；再上架或被恢复后，未经审核的内容直接在售。
 - **修复**：`services/product/internal/service/merchant.go` 的 `SaveProduct` 把 `on_sale`、`in_warehouse`、`taken_down` 都当作已审核内容。修改标题、类目或图片时写 `spu_draft`（与在售商品同一路径），线上保留原版本；这三种状态保存时都校验必填属性。`draft`、`rejected` 保存时仍可暂缺必填属性，提交审核时再校验；`auditing` 不能修改。
 - **测试**：`TestReviewedContentRevisionAfterUnshelve`，子测试 `in_warehouse`、`taken_down`。
-- **修复前失败**（在 `1774f09` 上加入测试运行）：两个子测试都能删除必填属性，标题与图片直接写入线上，重新上架后线上是“未经审核的标题”：[p1-before.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p1-before.txt)。
-- **修复后通过**：[p1-after.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p1-after.txt)。
+- **修复前失败**（在 `1774f09` 上加入测试运行）：两个子测试都能删除必填属性，标题与图片直接写入线上，重新上架后线上是“未经审核的标题”：`p1-before.txt`。
+- **修复后通过**：`p1-after.txt`。
 
 ### 2. 审核员通过的是没看过的待审内容（`daa75d1`）
 
@@ -295,8 +298,8 @@
   - 比较写在更新线上内容的 UPDATE 条件里（`d.submitted_at=?`），影响 0 行就判为已变化，读取与写入之间商家又覆盖也不会漏过。`submitted_at` 是 DATETIME(3)，按毫秒精确比较。
   - 商家覆盖待审版本时，`submitted_at` 取 `GREATEST(当前时间, 旧值 + 1 毫秒)`，同一毫秒内的两次覆盖也能区分。
 - **测试**：新增 `TestAuditRevisionMustMatchSeenVersion`；`TestOnSaleRevision` 改为带提交时间审核。
-- **修复前失败**（在 `b5cb7a9` 上先加入 IDL 字段与生成代码，服务逻辑不变，再加入测试运行）：带旧提交时间的通过请求返回成功，线上标题变成“审核员没看过的标题”：[p2-before.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p2-before.txt)。
-- **修复后通过**：[p2-after.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p2-after.txt)。
+- **修复前失败**（在 `b5cb7a9` 上先加入 IDL 字段与生成代码，服务逻辑不变，再加入测试运行）：带旧提交时间的通过请求返回成功，线上标题变成“审核员没看过的标题”：`p2-before.txt`。
+- **修复后通过**：`p2-after.txt`。
 - **不兼容点**：调用方不传新字段时，所有待审版本的审核都返回 `REVISION_CHANGED`。运营网关需要从 `GetProductEdit` 返回的 `pending_review.submitted_at_ms` 取值，按商品回传。目前仓库里 product 服务之外没有 `AuditProducts` 的调用方。
 
 ### 3. 并发登录可绕过 5 次失败锁定（`bc949e9`）
@@ -311,9 +314,9 @@
 - **测试**：
   - `TestLoginRacingLockout`：测试先持有账号行锁，让 `Login` 越过前置检查后在行锁上排队（用 `performance_schema.data_locks` 确认在等待），再提交锁定。子测试“正确密码”“错误密码”都应得到 `ACCOUNT_LOCKED`，锁定保持且失败计数为 0。
   - `TestLoginBurstCannotResetLockout`：12 个并发的错误密码请求，应恰好 4 次 `CREDENTIALS_INVALID`，其余为 `ACCOUNT_LOCKED`。
-- **修复前失败**（在 `daa75d1` 上加入测试运行）：正确密码登录成功并清除了锁定；错误密码返回“账号或密码不正确”，计数重新变为 1；突发请求得到 10 次“账号或密码不正确”：[p3-before.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p3-before.txt)。
-- **阶段失败**：第一版测试用 `information_schema.innodb_trx` 判断是否在等锁。这张表在连续读取间隔不足 0.1 秒时不刷新，“正确密码”子测试因此报“Login 没有在账号行上排队”，属于测试本身的无效失败，原样保留在 [p3-before-v1.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p3-before-v1.txt)。改用 `performance_schema.data_locks` 后，在修复前的代码上重新运行，得到上面的有效失败。
-- **修复后通过**：[p3-after.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p3-after.txt)。
+- **修复前失败**（在 `daa75d1` 上加入测试运行）：正确密码登录成功并清除了锁定；错误密码返回“账号或密码不正确”，计数重新变为 1；突发请求得到 10 次“账号或密码不正确”：`p3-before.txt`。
+- **阶段失败**：第一版测试用 `information_schema.innodb_trx` 判断是否在等锁。这张表在连续读取间隔不足 0.1 秒时不刷新，“正确密码”子测试因此报“Login 没有在账号行上排队”，属于测试本身的无效失败，原样保留在 `p3-before-v1.txt`。改用 `performance_schema.data_locks` 后，在修复前的代码上重新运行，得到上面的有效失败。
+- **修复后通过**：`p3-after.txt`。
 
 ### 4. 新建、删除规格没有可靠地同步到库存（`58fa161`）
 
@@ -331,8 +334,8 @@
 - **测试**：
   - product `TestSaveProductPublishesSkusChanged`：新建、删除规格、重新添加规格共三次保存，每次一条事件，载荷与预期完全一致。
   - inventory `TestSkusChangedEvent`：消费后新规格建立库存行，已有库存不被覆盖；重复投递同一事件不报错，也不重置商家调整过的库存；v3 先到、v2 晚到时 v2 被忽略；另一个事件 ID 的旧 v1 快照晚到，既不复活已删除的规格，也不为快照中的旧规格新建库存行；不同商品分别记录版本；非法载荷转死信。
-- **修复前失败**（在 `fe01efe` 上加入测试运行）：product 没有任何 `product.skus_changed` 事件；inventory 把该事件当作不支持的库存事件转死信：[p4-before.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p4-before.txt)。
-- **修复后通过**：[p4-after.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p4-after.txt)。0007 的 down 与 up 往返用临时测试核对过，测试文件运行后已移除、没有提交：[p4-migration-0007-roundtrip.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p4-migration-0007-roundtrip.txt)。
+- **修复前失败**（在 `fe01efe` 上加入测试运行）：product 没有任何 `product.skus_changed` 事件；inventory 把该事件当作不支持的库存事件转死信：`p4-before.txt`。
+- **修复后通过**：`p4-after.txt`。0007 的 down 与 up 往返用临时测试核对过，测试文件运行后已移除、没有提交：`p4-migration-0007-roundtrip.txt`。
 
 ### 5. 0006 回滚会因长业务号失败（`fe01efe`）
 
@@ -340,15 +343,15 @@
 - **触发条件**：0006 之后写入了超过 32 字符的业务号，例如 36 字符的 UUID 幂等键，或 `edit:` 加幂等键。回滚时 ALTER 报数据过长，迁移停在脏状态。
 - **修复**：down 保留 VARCHAR(80)，不再缩短，并加中文注释说明原因。放宽的长度对 0005 及更早的代码没有影响。
 - **测试**：`TestMerchantStockDownKeepsLongBizNo`（新文件 `services/inventory/internal/service/migration_test.go`）。依次执行 0001 到 0006 的 up，写入 `edit:` 加 UUID 的流水；执行 0006 down 后业务号原样保留，再执行 0006 up 也能成功。
-- **修复前失败**（在 `bc949e9` 上加入测试运行）：执行 down 报 `Error 1406 (22001): Data too long for column 'biz_no'`：[p5-before.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p5-before.txt)。
-- **修复后通过**：[p5-after.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/p5-after.txt)。
+- **修复前失败**（在 `bc949e9` 上加入测试运行）：执行 down 报 `Error 1406 (22001): Data too long for column 'biz_no'`：`p5-before.txt`。
+- **修复后通过**：`p5-after.txt`。
 
 ### 第1轮最终验证
 
-- 代码版本 `58fa161`：`go build ./...` 通过，三个服务的 `go vet` 通过，`go test -race -p 1 ./services/product/... ./services/merchant/... ./services/inventory/...` 全部通过：[final-build-vet-test.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/final-build-vet-test.txt)。
-- 文档提交另外修改了 `api/idl/product.thrift` 的两处注释，把“在售商品”改为“已审核商品（在售、在库、被下架）”。重新生成的 Kitex 代码没有变化，`go build ./...` 通过，没有重跑测试：[doc-idl-comment-build.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/doc-idl-comment-build.txt)。
-- Harness 影响检查：本轮改动的文件不涉及 Harness（`harness_changed: false`），当时未运行该历史评测套件：[harness-impact.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/harness-impact.txt)。
-- 证据文件的内容指纹：[内容指纹-SHA256.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/内容指纹-SHA256.txt)。
+- 代码版本 `58fa161`：`go build ./...` 通过，三个服务的 `go vet` 通过，`go test -race -p 1 ./services/product/... ./services/merchant/... ./services/inventory/...` 全部通过：`final-build-vet-test.txt`。
+- 文档提交另外修改了 `api/idl/product.thrift` 的两处注释，把“在售商品”改为“已审核商品（在售、在库、被下架）”。重新生成的 Kitex 代码没有变化，`go build ./...` 通过，没有重跑测试：`doc-idl-comment-build.txt`。
+- Harness 影响检查：本轮改动的文件不涉及 Harness（`harness_changed: false`），当时未运行该历史评测套件：`harness-impact.txt`。
+- 证据文件的内容指纹：`内容指纹-SHA256.txt`。
 - 真实 RocketMQ 投递、跨进程 Kitex 调用和网关联调都没有验证。
 
 ### 第1轮启用与回滚
@@ -435,8 +438,8 @@
   - 冻结店铺的店主拿到全部 22 个权限；清退店铺员工的权限请求返回成功。
   - 冻结后，新建商品、修改商品、改价和上架都成功。
   - settlement 把 `merchant.frozen` 当作不支持的事件，转入死信。
-  - 原始输出：[p1-before.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p1-before.txt)。
-- **修复后通过**：merchant、product、settlement 全包通过：[p1-after.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p1-after.txt)。
+  - 原始输出：`p1-before.txt`。
+- **修复后通过**：merchant、product、settlement 全包通过：`p1-after.txt`。
 
 ### 2. 店主保护，以及改角色、移除员工的并发（`2411c3c`）
 
@@ -461,8 +464,8 @@
   - 两名店主并发移除对方都成功，店主数变为 0。
   - 非店主也能移除员工。
   - 改角色与移除员工并发时出现 `index out of range [0] with length 0`。
-  - 原始输出：[p2-before.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p2-before.txt)。
-- **修复后通过**：[p2-after.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p2-after.txt)。
+  - 原始输出：`p2-before.txt`。
+- **修复后通过**：`p2-after.txt`。
 
 ### 3. 被邀请员工无法设置密码（`c2a9b3f`）
 
@@ -487,9 +490,9 @@
   - `TestStaffInviteRoleRemove` 按新的重复邀请规则调整。
 - **修复前失败**（在 `2411c3c` 上只加入测试）：
   - 修复前没有激活接口和激活码字段，测试在编译阶段失败。
-  - 另附静态检查：修复前只有 `CreateStaffAccount` 会写入非空密码。见 [p3-before.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p3-before.txt)。
+  - 另附静态检查：修复前只有 `CreateStaffAccount` 会写入非空密码。见 `p3-before.txt`。
   - 这条修复前证据是编译失败，不是运行时断言失败。
-- **修复后通过**：[p3-after.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p3-after.txt)。
+- **修复后通过**：`p3-after.txt`。
 
 ### 4. 审核通过与建店在同一事务完成（`18b8ad7`）
 
@@ -518,8 +521,8 @@
 - **修复前失败**（在 `c2a9b3f` 上只加入测试）：
   - 审核通过后 `shop_id=0`，也没有店铺、店主、类目、运费模板和 `merchant.approved`。
   - 同名申请同样审核通过，之后停在 approved，无法驳回。
-  - 原始输出：[p4-before.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p4-before.txt)。
-- **修复后通过**：merchant 26 个测试通过：[p4-after.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p4-after.txt)。
+  - 原始输出：`p4-before.txt`。
+- **修复后通过**：merchant 26 个测试通过：`p4-after.txt`。
 
 ### 5. 运费模板归属，以及“被引用不可删”（`d3b79e9`）
 
@@ -558,8 +561,8 @@
 - **修复前失败**（在 `18b8ad7` 上只加入第一个测试）：
   - 店铺 10 新建商品、修改已有商品时，都能引用店铺 20 的模板 77。
   - `CountTemplateUsage` 统计到 1 件，库里实际有 3 件。
-  - 原始输出：[p5-before.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p5-before.txt)。
-- **修复后通过**：product 全包通过：[p5-after.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p5-after.txt)。
+  - 原始输出：`p5-before.txt`。
+- **修复后通过**：product 全包通过：`p5-after.txt`。
 
 ### 6. 已审核商品的内容修改进入待审版本（`334c294`）
 
@@ -588,8 +591,8 @@
   - `TestRevisionSpecConflict`：规格冲突返回 `SPEC_CONFLICT`，线上内容不变，之后可以驳回。
   - `TestLegacyRevisionWithoutContent`：旧待审版本。
   - `TestSpuDraftContentMigrationDown`：迁移 down/up 往返。
-- **修复前失败**（在 `d3b79e9` 上只加入第一个测试）：6 个子测试都没有生成待审版本，线上的副标题、品牌、详情、属性、规格维度和规格取值都被直接修改：[p6-before.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p6-before.txt)。
-- **修复后通过**：product 24 个顶层测试通过：[p6-after.txt](../../../eval/verification/2026-11-17-go-merchant-rr/p6-after.txt)。
+- **修复前失败**（在 `d3b79e9` 上只加入第一个测试）：6 个子测试都没有生成待审版本，线上的副标题、品牌、详情、属性、规格维度和规格取值都被直接修改：`p6-before.txt`。
+- **修复后通过**：product 24 个顶层测试通过：`p6-after.txt`。
 - **对已有测试的影响**：`TestReviewedContentRevisionAfterUnshelve` 把属性改为“材质：金属”，现在这项修改也会进入待审版本，原有断言仍然成立。
 
 ### 完整重审最终验证
@@ -598,11 +601,11 @@
   - `go build ./...` 通过。
   - merchant、product、settlement、inventory 的 `go vet` 通过。
   - 四个包逐个运行 `go test -race -p 1 -count=1 -v`，全部通过：merchant 26 个、product 24 个、settlement 19 个、inventory 19 个顶层测试。
-  - 原始输出：[final-build-vet-test.txt](../../../eval/verification/2026-11-17-go-merchant-rr/final-build-vet-test.txt)。
-- **Harness 影响检查**：改动文件不涉及 Harness（`harness_changed: false`），当时未运行该历史评测套件：[harness-impact.txt](../../../eval/verification/2026-11-17-go-merchant-rr/harness-impact.txt)。
-  - 第一次用系统 Python 运行时，缺少 `agentscope` 模块，没有得到结果。原始输出保留在 [harness-impact-v1-system-python.txt](../../../eval/verification/2026-11-17-go-merchant-rr/harness-impact-v1-system-python.txt)。
+  - 原始输出：`final-build-vet-test.txt`。
+- **Harness 影响检查**：改动文件不涉及 Harness（`harness_changed: false`），当时未运行该历史评测套件：`harness-impact.txt`。
+  - 第一次用系统 Python 运行时，缺少 `agentscope` 模块，没有得到结果。原始输出保留在 `harness-impact-v1-system-python.txt`。
   - 之后改用主仓库已安装依赖的虚拟环境解释器，在本 worktree 中重跑。
-- **证据指纹**：证据文件的内容指纹见 [内容指纹-SHA256.txt](../../../eval/verification/2026-11-17-go-merchant-rr/内容指纹-SHA256.txt)，逐个文件计算，不含该清单自身。证据目录被 git 忽略，只保存在本机。
+- **证据指纹**：证据文件的内容指纹见 `内容指纹-SHA256.txt`，逐个文件计算，不含该清单自身。证据目录被 git 忽略，只保存在本机。
 - **未验证**：
   - 真实 RocketMQ 投递，包括 `cg_product`、`cg_settlement` 收到冻结事件。
   - 跨进程 Kitex 调用。

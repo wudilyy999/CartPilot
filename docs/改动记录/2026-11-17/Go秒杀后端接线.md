@@ -1,5 +1,8 @@
 # Go 秒杀后端接线
 
+> 2026-11-23 归档核对：本机缺少下列历史原件目录。相关文件名保留为文本，本文的旧测试结果仅供追溯。
+> 2026-11-17-go-flash-fix1
+
 前序记录：[Go 买家营销与秒杀路由](Go买家营销与秒杀路由.md)（路由与审阅修复，当时“秒杀后端尚未在 marketing 进程中接线”）。
 
 ## 需求
@@ -86,7 +89,7 @@
 
 ## 审阅修复（第1轮）
 
-对秒杀链路审阅发现的 1 个 P0 和 5 个 P1 逐条修复。每条都先写能复现问题的测试，在修复前的代码上运行并保存失败输出，修复后再运行确认通过。均为本机真实 MySQL 8.4 / Redis 8.2 测试容器。原始输出在 [2026-11-17-go-flash-fix1](../../../eval/verification/2026-11-17-go-flash-fix1/)，内容指纹见 [内容指纹-SHA256.txt](../../../eval/verification/2026-11-17-go-flash-fix1/内容指纹-SHA256.txt)。基线为 `1774f09`。
+对秒杀链路审阅发现的 1 个 P0 和 5 个 P1 逐条修复。每条都先写能复现问题的测试，在修复前的代码上运行并保存失败输出，修复后再运行确认通过。均为本机真实 MySQL 8.4 / Redis 8.2 测试容器。原始输出在 `2026-11-17-go-flash-fix1`，内容指纹见 `内容指纹-SHA256.txt`。基线为 `1774f09`。
 
 ### P0 报名被库存服务拒绝后永久卡在 allocating（`5e8bdac`）
 
@@ -96,7 +99,7 @@
   - 迁移 `0006_flash_rejected` 给 `flash_activity_sku` 加 `reason`。
   - 划拨在活动行锁事务内执行。库存服务返回不可重试的业务错误（`*errs.Error` 且状态码小于 500）时，活动转为终态 `rejected`，`reason` 记库存错误码，业务错误返回给调用方。可重试错误保持 allocating，由定时任务按同一幂等键重试。
   - 被拒绝的报名允许商家修改参数后重新报名：原行改回 allocating 并更新参数。查询和抢购把 rejected 当作不存在。
-- 测试：`TestFlashAllocationRejectedIsTerminal`。修复前 [p0-before.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p0-before.txt) 中状态仍为 allocating，`reason` 列不存在；修复后 [p0-after.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p0-after.txt) 中 marketing 的 `TestFlash*` 全部通过。
+- 测试：`TestFlashAllocationRejectedIsTerminal`。修复前 `p0-before.txt` 中状态仍为 allocating，`reason` 列不存在；修复后 `p0-after.txt` 中 marketing 的 `TestFlash*` 全部通过。
 
 ### P1 一个坏活动挡住整轮定时任务（`ff4b01d`）
 
@@ -105,13 +108,13 @@
   - `ResumeTransfers` 与 `RunFlashJobs` 按活动隔离错误：单个活动出错时记录错误并继续处理其他活动，整轮结束后用 `errors.Join` 汇总返回。`EndFlash` 的“处理中”也计入汇总。
   - 每个活动先对账，再转运。对账发现 meta 缺失时沿用原冻结机制。转运遇到 NOGROUP 时，关闭 Redis 入口、把活动落库为 frozen，并写冻结告警 `STREAM_MISSING`。两种冻结都会记 Error 日志。
   - `NewFlash` 增加日志参数。
-- 测试：`TestFlashJobsIsolateBrokenActivities`。修复前 [p2-before.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p2-before.txt) 只返回第一个错误，后面的正常活动没有转运，也没有冻结和告警。修复后 [p2-after-1.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p2-after-1.txt) 通过，marketing 全包测试见 [p2-after-marketing.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p2-after-marketing.txt)。
+- 测试：`TestFlashJobsIsolateBrokenActivities`。修复前 `p2-before.txt` 只返回第一个错误，后面的正常活动没有转运，也没有冻结和告警。修复后 `p2-after-1.txt` 通过，marketing 全包测试见 `p2-after-marketing.txt`。
 
 ### P1 订单事件按 trade_no 查预约导致全表扫描（`ca0ee0d`）
 
 - 问题：每个订单的 paid/closed 事件都会执行 `WHERE trade_no=?`，但唯一索引建在生成列 `trade_key`（`NULLIF(trade_no,'')`）上，因此这条等值查询用不上索引。
 - 修复：改为查询 `trade_key=?`，入参与原来相同。`trade_no` 为空串时 `trade_key` 为 NULL，等值比较不会命中，结果与原来一致。没有新增迁移。
-- 测试：`TestFlashByTradeQueryUsesIndex` 用 `EXPLAIN` 断言 `key=uk_trade`。修复前 [p5-before.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p5-before.txt) 中 key 为空、`type=ALL`、rows=50；修复后见 [p5-after.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p5-after.txt)。
+- 测试：`TestFlashByTradeQueryUsesIndex` 用 `EXPLAIN` 断言 `key=uk_trade`。修复前 `p5-before.txt` 中 key 为空、`type=ALL`、rows=50；修复后见 `p5-after.txt`。
 
 ### P1 秒杀单每次投递换新交易号，重投拿不到库存（`96764cd`、`67c0e3c`）
 
@@ -124,9 +127,9 @@
   - inventory：同一交易号并发预占时，`INSERT` 撞主键原先返回幂等冲突，现在返回可重试的“处理中”（`errs.IdempotencyInFlight`）。
 - 取舍：选择“订单库保存预约号到交易号的映射”，没有从预约号确定性派生交易号。交易号为 28 位，并含有时间段，`ParseGene` 会校验其中的时间；派生方案需要伪造时间段或修改号段规则，比一张映射表更复杂。映射表的代价是多一次写入和一次读取，并占用一张随预约增长的表；表上暂时没有清理任务。
 - 测试：
-  - order `TestFlashRedeliveryReusesTradeNo`：修复前 [p3-before.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p3-before.txt) 中两次投递使用了两个不同的交易号，结果判为 `STOCK_POOL`；修复后 [p3-after.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p3-after.txt) 通过。
-  - inventory `TestFlashReserveConcurrentSameTrade`：修复前 [p3-inventory-before.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p3-inventory-before.txt) 出现 70 次 `IDEMPOTENCY_KEY_REUSED`；修复后 [p3-inventory-after.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p3-inventory-after.txt) 中 inventory 全包通过，单测重复 10 次的结果见 [p3-inventory-repeat10.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p3-inventory-repeat10.txt)。
-- 顺带修复一个原有偶发失败：`TestFlashReserveGateAndClose` 原先固定重放 TFA 单号，但并发下抢到名额的不一定是它。现改为重放实际抢到名额的交易。在修复前的代码上执行 `-count=10`，10 次中失败 2 次，见 [inventory-gate-flaky-head.txt](../../../eval/verification/2026-11-17-go-flash-fix1/inventory-gate-flaky-head.txt)。修复后第一次跑 inventory 全包也碰到过这个偶发失败，但那份输出被第二次运行覆盖，原始记录已丢失。
+  - order `TestFlashRedeliveryReusesTradeNo`：修复前 `p3-before.txt` 中两次投递使用了两个不同的交易号，结果判为 `STOCK_POOL`；修复后 `p3-after.txt` 通过。
+  - inventory `TestFlashReserveConcurrentSameTrade`：修复前 `p3-inventory-before.txt` 出现 70 次 `IDEMPOTENCY_KEY_REUSED`；修复后 `p3-inventory-after.txt` 中 inventory 全包通过，单测重复 10 次的结果见 `p3-inventory-repeat10.txt`。
+- 顺带修复一个原有偶发失败：`TestFlashReserveGateAndClose` 原先固定重放 TFA 单号，但并发下抢到名额的不一定是它。现改为重放实际抢到名额的交易。在修复前的代码上执行 `-count=10`，10 次中失败 2 次，见 `inventory-gate-flaky-head.txt`。修复后第一次跑 inventory 全包也碰到过这个偶发失败，但那份输出被第二次运行覆盖，原始记录已丢失。
 
 ### P1 预约流每 10 秒只转运 100 条（`94ef510`、`d6b19b4`）
 
@@ -135,8 +138,8 @@
   - `flashJob` 按每批 100 条循环调用 `TransferFlash`，直到读空或单活动单轮满 8 秒。`TransferFlash` 内部保留 XAUTOCLAIM 兜底认领。
   - `RunFlashJobs` 用 `errgroup` 并行处理各活动，并发上限为 8；错误仍按活动隔离汇总。
   - marketing 定时任务周期从 10 秒改为 1 秒。
-- 测试：`TestFlashJobsDrainBacklogInOneRound` 让 350 条积压在一轮内全部落库。修复前 [p4-before.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p4-before.txt) 只转运了 100 条；修复后 [p4-after-1.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p4-after-1.txt) 通过，marketing 全包带 `-race` 的结果见 [p4-after-marketing.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p4-after-marketing.txt)，44 个用例全部通过。
-- 阶段失败：在 `67ae8f8` 上复跑时，机器负载较高，一轮 8 秒只转运了 300 条，第二次一轮只有 100 条，见 [p6-marketing-after.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p6-marketing-after.txt) 和 [p6-marketing-after-2.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p6-marketing-after-2.txt)。这是测试依赖机器速度造成的，业务逻辑按设计在到时后停止。`d6b19b4` 把单轮上限改为包级变量，测试中调到 1 分钟，只验证“读空才停”；生产值仍为 8 秒。复测通过，见 [p4-after-budget.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p4-after-budget.txt)。
+- 测试：`TestFlashJobsDrainBacklogInOneRound` 让 350 条积压在一轮内全部落库。修复前 `p4-before.txt` 只转运了 100 条；修复后 `p4-after-1.txt` 通过，marketing 全包带 `-race` 的结果见 `p4-after-marketing.txt`，44 个用例全部通过。
+- 阶段失败：在 `67ae8f8` 上复跑时，机器负载较高，一轮 8 秒只转运了 300 条，第二次一轮只有 100 条，见 `p6-marketing-after.txt` 和 `p6-marketing-after-2.txt`。这是测试依赖机器速度造成的，业务逻辑按设计在到时后停止。`d6b19b4` 把单轮上限改为包级变量，测试中调到 1 分钟，只验证“读空才停”；生产值仍为 8 秒。复测通过，见 `p4-after-budget.txt`。
 - 取舍：每秒一轮时，每个进行中的活动每秒都会对账一次。对账要读出该活动的全部预约，并在 Redis 中逐条核对，活动越大，成本越高。本轮没有做压测，大活动下的耗时仍然未知。
 
 ### P1 订单侧 reserved 进死信后预约永久排队（`67ae8f8`）
@@ -150,19 +153,19 @@
     - unknown：用库中的预约和活动重建载荷，重新写 outbox 发送 `reserved`。预约号不变，订单侧按预约号幂等处理。排队超过 10 分钟仍为 unknown 时记 Error 日志。
   - marketing cmd 注入 order 客户端，新增环境变量 `ORDER_SERVICE_ADDR`，默认 `127.0.0.1:8892`，与买家网关一致。
 - 测试：
-  - order `TestGetFlashOutcome` 覆盖 created、failed、unknown 和非法参数。修复前 [p6-order-before.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p6-order-before.txt) 编译失败，因为接口还不存在；修复后 [p6-order-after.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p6-order-after.txt) 中 order 的秒杀测试全部通过。
-  - marketing `TestFlashJobsSettleStaleQueued` 覆盖三种结局、未超时不核实、2 分钟内不重复重发，以及 Error 日志。修复前 [p6-marketing-before.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p6-marketing-before.txt) 中没有重发，也没有告警；修复后该用例在 [p6-marketing-after.txt](../../../eval/verification/2026-11-17-go-flash-fix1/p6-marketing-after.txt) 中通过，同文件里的另一个失败见上一节“阶段失败”。修复前的失败测试只包含 unknown 和告警场景，created 与 failed 两个分支是在实现时一并补进同一个测试的，没有单独的修复前失败记录。
+  - order `TestGetFlashOutcome` 覆盖 created、failed、unknown 和非法参数。修复前 `p6-order-before.txt` 编译失败，因为接口还不存在；修复后 `p6-order-after.txt` 中 order 的秒杀测试全部通过。
+  - marketing `TestFlashJobsSettleStaleQueued` 覆盖三种结局、未超时不核实、2 分钟内不重复重发，以及 Error 日志。修复前 `p6-marketing-before.txt` 中没有重发，也没有告警；修复后该用例在 `p6-marketing-after.txt` 中通过，同文件里的另一个失败见上一节“阶段失败”。修复前的失败测试只包含 unknown 和告警场景，created 与 failed 两个分支是在实现时一并补进同一个测试的，没有单独的修复前失败记录。
 - 取舍：失败原因单独建表保存，没有从 outbox 读取，因为 outbox 投递后会被清理。`consumed_message` 与 `flash_failure` 目前都没有清理任务。
 
 ### 最终回归（`d6b19b4`）
 
 | 范围 | 证据 | 结果 |
 |---|---|---|
-| `go build ./...`；marketing、order、inventory、买家网关与 `api/gen/order` 的 `go vet` | [final-build-vet.txt](../../../eval/verification/2026-11-17-go-flash-fix1/final-build-vet.txt) | 通过 |
-| marketing `go test -race -p 1 -count=1` | [final-marketing.txt](../../../eval/verification/2026-11-17-go-flash-fix1/final-marketing.txt) | 通过，45 个用例，194.7 秒 |
-| inventory 同上 | [final-inventory.txt](../../../eval/verification/2026-11-17-go-flash-fix1/final-inventory.txt) | 通过，18 个用例，32.6 秒 |
-| order 同上 | [final-order.txt](../../../eval/verification/2026-11-17-go-flash-fix1/final-order.txt) | 通过，36 个用例，720.0 秒 |
-| 买家网关同上 | [final-buyer-gateway.txt](../../../eval/verification/2026-11-17-go-flash-fix1/final-buyer-gateway.txt) | 通过，45 个用例，10.1 秒 |
+| `go build ./...`；marketing、order、inventory、买家网关与 `api/gen/order` 的 `go vet` | `final-build-vet.txt` | 通过 |
+| marketing `go test -race -p 1 -count=1` | `final-marketing.txt` | 通过，45 个用例，194.7 秒 |
+| inventory 同上 | `final-inventory.txt` | 通过，18 个用例，32.6 秒 |
+| order 同上 | `final-order.txt` | 通过，36 个用例，720.0 秒 |
+| 买家网关同上 | `final-buyer-gateway.txt` | 通过，45 个用例，10.1 秒 |
 
 ### 启用与回滚
 

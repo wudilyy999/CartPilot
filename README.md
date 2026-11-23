@@ -42,7 +42,7 @@ make platform-up PLATFORM_BUILDER=voyacart-release-check PLATFORM_IMAGE_PRUNE=tr
 | [商家中心](http://127.0.0.1:18081) | 入驻、商品库存、订单、售后及经营助手 |
 | [运营平台](http://127.0.0.1:18082) | 审核、风控、结算及运营查询 |
 
-首次启动创建空业务库并执行 SQL 迁移。本地模拟支付和承运商供业务联调用。买家可使用开发短信注册，商家和运营账号按[首次使用说明](docs/首次启动与账号.md)登记。助手的真实模型需按部署文档配置自己的模型服务。
+首次启动创建空业务库并执行 SQL 迁移。本地模拟支付和承运商供业务联调用。买家可使用开发短信注册，商家和运营账号按[首次使用说明](docs/首次启动与账号.md)登记。默认未配置大模型，调用会返回 `LLM_UNAVAILABLE`。接入真实支付渠道、承运商或模型服务后，需分别验收回调、物流轨迹和模型调用。
 
 ## 现场演示
 
@@ -93,6 +93,8 @@ pnpm install --frozen-lockfile
 pnpm typecheck
 pnpm test
 ```
+
+买家提醒的浏览器测试还需要本机安装 Google Chrome。在上面的 `web` 目录完成依赖安装后，执行 `node --test ../scripts/loadtest/observe_buyer_notice.test.cjs`。
 
 完整数据库回归命令为 `go test -race -p 2 ./...`，需要 Docker。项目内包含 [Go 工程 CI](.github/workflows/go-platform.yml)。
 

@@ -1,5 +1,8 @@
 # Go 审阅修复：消息重试耗尽与下单超时补偿
 
+> 2026-11-23 归档核对：本机缺少下列历史原件目录。相关文件名保留为文本，本文的旧测试结果仅供追溯。
+> 2026-11-17-go-infra-rr
+
 后续真实 broker 已复现批次计数低报，退避累计值不能作为实际阻塞上限。见 [2026-11-18 FIFO 单条拉取与复测](../2026-11-18/Go消息队列FIFO重试计数.md)。
 
 日期：2026-11-17（Asia/Shanghai）。分支 `codex/fix-infra-rr`，基线为主线 `43aa076`；审阅行号以 `1774f09` 为准。
@@ -46,14 +49,14 @@
 
 ## 验证方式与证据
 
-均在本机运行。数据库测试使用真实 MySQL 8.4 测试容器；RocketMQ 没有运行，`TestPublishConsumeDelayAndDeadLetter` 因未设置 `VC_TEST_MQ_ENDPOINT` 而跳过。原始输出位于 [2026-11-17-go-infra-rr](../../../eval/verification/2026-11-17-go-infra-rr/)，内容指纹见 [内容指纹-SHA256.txt](../../../eval/verification/2026-11-17-go-infra-rr/内容指纹-SHA256.txt)。
+均在本机运行。数据库测试使用真实 MySQL 8.4 测试容器；RocketMQ 没有运行，`TestPublishConsumeDelayAndDeadLetter` 因未设置 `VC_TEST_MQ_ENDPOINT` 而跳过。原始输出位于 `2026-11-17-go-infra-rr`，内容指纹见 `内容指纹-SHA256.txt`。
 
 | 问题 | 修复前（失败） | 修复后（通过） |
 |---|---|---|
-| 第 3 条 RPC 往返 | [03-修复前-rpc.log](../../../eval/verification/2026-11-17-go-infra-rr/03-修复前-rpc.log)：`1855000000000000123` 往返后变为 `1.855e+18` | [03-修复后-rpc.log](../../../eval/verification/2026-11-17-go-infra-rr/03-修复后-rpc.log) |
-| 第 3 条 order | [03-修复前-order.log](../../../eval/verification/2026-11-17-go-infra-rr/03-修复前-order.log)：`sku_ids = []int64{1855000000000000123}` | [03-修复后-order.log](../../../eval/verification/2026-11-17-go-infra-rr/03-修复后-order.log)（同时运行结算用例）；买家网关全包见 [03-修复后-buyer-gateway.log](../../../eval/verification/2026-11-17-go-infra-rr/03-修复后-buyer-gateway.log) |
-| 第 2 条 | [02-修复前-order.log](../../../eval/verification/2026-11-17-go-infra-rr/02-修复前-order.log)：两个子场景都返回“落单失败…复查失败 context deadline exceeded”，预占和锁券都没有退回；已落单的场景也拿不到交易单。Reserve 超时后，预占仍被占用（held=1，left=4） | [02-修复后-order-定向.log](../../../eval/verification/2026-11-17-go-infra-rr/02-修复后-order-定向.log)：新用例，以及秒杀重投、同键并发只释放输家、锁券失败退回、幂等等回归用例 |
-| 第 1 条 | [01-修复前-mq.log](../../../eval/verification/2026-11-17-go-infra-rr/01-修复前-mq.log)：第 16 次投递没有写死信、没有确认，只调整了不可见时间（`死信 [] 确认 0 退避 [1m0s 30m0s 30m0s]`） | [01-修复后-mq.log](../../../eval/verification/2026-11-17-go-infra-rr/01-修复后-mq.log) |
+| 第 3 条 RPC 往返 | `03-修复前-rpc.log`：`1855000000000000123` 往返后变为 `1.855e+18` | `03-修复后-rpc.log` |
+| 第 3 条 order | `03-修复前-order.log`：`sku_ids = []int64{1855000000000000123}` | `03-修复后-order.log`（同时运行结算用例）；买家网关全包见 `03-修复后-buyer-gateway.log` |
+| 第 2 条 | `02-修复前-order.log`：两个子场景都返回“落单失败…复查失败 context deadline exceeded”，预占和锁券都没有退回；已落单的场景也拿不到交易单。Reserve 超时后，预占仍被占用（held=1，left=4） | `02-修复后-order-定向.log`：新用例，以及秒杀重投、同键并发只释放输家、锁券失败退回、幂等等回归用例 |
+| 第 1 条 | `01-修复前-mq.log`：第 16 次投递没有写死信、没有确认，只调整了不可见时间（`死信 [] 确认 0 退避 [1m0s 30m0s 30m0s]`） | `01-修复后-mq.log` |
 
 第 2 条测试的构造方式：替身库存在预占成功后，用另一条连接插入同一交易号和请求号的交易单，但暂不提交。这样，`writeTrade` 写交易单时会等待唯一键锁，直到调用方 1.5 秒截止时间到达。截止后 300 毫秒，再回滚这条插入（模拟没有落单），或提交它（模拟 COMMIT 已生效但响应丢失）。测试断言：没有落单时，本次交易号的预占立即释放，锁券立即解除；已落单时返回该单，预占和锁券都不动。Reserve 超时场景使用按交易号幂等的活动池替身：预占已经提交，但返回 `DeadlineExceeded`；测试断言该交易号会被立即释放，库存回到原值。
 
@@ -63,12 +66,12 @@
 
 | 范围 | 证据 | 结果 |
 |---|---|---|
-| `go build ./...`；mq、rpc、runtime、order、买家网关的 `go vet` | [90-最终-build-vet.log](../../../eval/verification/2026-11-17-go-infra-rr/90-最终-build-vet.log) | 通过 |
-| pkg/mq `go test -race -p 1 -count=1` | [91-最终-test-pkg-mq.log](../../../eval/verification/2026-11-17-go-infra-rr/91-最终-test-pkg-mq.log) | 通过；真实 RocketMQ 用例跳过 |
-| pkg/rpc 同上 | [91-最终-test-pkg-rpc.log](../../../eval/verification/2026-11-17-go-infra-rr/91-最终-test-pkg-rpc.log) | 通过 |
-| 买家网关同上 | [91-最终-test-gateways-buyer-gateway.log](../../../eval/verification/2026-11-17-go-infra-rr/91-最终-test-gateways-buyer-gateway.log) | 通过 |
-| order 同上（首次） | [91-最终-test-services-order-环境失败-磁盘写满.log](../../../eval/verification/2026-11-17-go-infra-rr/91-最终-test-services-order-环境失败-磁盘写满.log) | **未通过（环境问题）**：机器磁盘写满，测试 MySQL 建表报 `disk is full`，随后 Docker Desktop 停止，后续用例都连接被拒 |
-| order 同上（Docker 恢复后复跑，`46c18d8`，代码与 `b22d033` 相同） | [92-复跑-test-services-order.log](../../../eval/verification/2026-11-17-go-infra-rr/92-复跑-test-services-order.log) | 通过，39 个顶层用例，516.9 秒 |
+| `go build ./...`；mq、rpc、runtime、order、买家网关的 `go vet` | `90-最终-build-vet.log` | 通过 |
+| pkg/mq `go test -race -p 1 -count=1` | `91-最终-test-pkg-mq.log` | 通过；真实 RocketMQ 用例跳过 |
+| pkg/rpc 同上 | `91-最终-test-pkg-rpc.log` | 通过 |
+| 买家网关同上 | `91-最终-test-gateways-buyer-gateway.log` | 通过 |
+| order 同上（首次） | `91-最终-test-services-order-环境失败-磁盘写满.log` | **未通过（环境问题）**：机器磁盘写满，测试 MySQL 建表报 `disk is full`，随后 Docker Desktop 停止，后续用例都连接被拒 |
+| order 同上（Docker 恢复后复跑，`46c18d8`，代码与 `b22d033` 相同） | `92-复跑-test-services-order.log` | 通过，39 个顶层用例，516.9 秒 |
 
 `pkg/runtime` 的代码没有改动，只做了 vet，没有单独运行测试。
 

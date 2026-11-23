@@ -1,5 +1,8 @@
 # Go 审阅修复：买家网关重审
 
+> 2026-11-23 归档核对：本机缺少下列历史原件目录。相关文件名保留为文本，本文的旧测试结果仅供追溯。
+> 2026-11-17-go-gw-rr
+
 前次记录：[Go 审阅修复：购物车、买家网关与物流签收](../2026-11-16/Go审阅修复-购物车与网关.md)、[Go 商品与目录网关](../2026-11-16/Go商品与目录网关.md)、[Go 账号服务](../2026-11-16/Go账号服务.md)。
 
 本记录处理买家网关重审提出的 7 个 P1 问题，审阅行号以 `4fc8ff0` 为准。代码基于主线 `43aa076`，分支为 `codex/fix-gw-rr`，尚未推送。开发从 11-17 晚开始，问题 7 和收尾工作在 11-18 凌晨完成。按审阅日期，本记录放在 11-17 目录。
@@ -62,30 +65,30 @@
 
 | 问题 | 修复前（失败） | 修复后（通过） |
 |---|---|---|
-| 1 | 收藏返回 500，日志中的原始错误为 `CROSSSLOT Keys in request don't hash to the same slot`（[p1-fav-cluster-before](../../../eval/verification/2026-11-17-go-gw-rr/p1-fav-cluster-before.txt)） | [p1-fav-cluster-after](../../../eval/verification/2026-11-17-go-gw-rr/p1-fav-cluster-after.txt) |
-| 2 | 网关只返回第一页 10 条，游标为 `MTA`；第二页返回 400 “游标不合法”；星级汇总只统计 20 条，为 `5:20`（[网关](../../../eval/verification/2026-11-17-go-gw-rr/p2-reviews-gateway-before.txt)）。product 有 25 条评价时，第一页返回 20 条，`has_more=false`，游标为空（[product](../../../eval/verification/2026-11-17-go-gw-rr/p2-reviews-product-before.txt)） | [网关](../../../eval/verification/2026-11-17-go-gw-rr/p2-reviews-gateway-after.txt)、[product](../../../eval/verification/2026-11-17-go-gw-rr/p2-reviews-product-after.txt) |
-| 3 | 购物车有 101 行时返回 400，提示“规格数须在 1–100”。读取视图失败后，同一个键重试仍拿到缓存的 400，勾选只执行了 1 次（[p3-cart-before](../../../eval/verification/2026-11-17-go-gw-rr/p3-cart-before.txt)） | TestCart 系列全部通过（[p3-cart-after](../../../eval/verification/2026-11-17-go-gw-rr/p3-cart-after.txt)） |
-| 4 | 收藏一件已下架商品后，`/me/favorites` 返回 404（[p4-saved-lists-before](../../../eval/verification/2026-11-17-go-gw-rr/p4-saved-lists-before.txt)）。修复前没有 product 新 RPC，因此修复前证据只有网关 | [网关](../../../eval/verification/2026-11-17-go-gw-rr/p4-saved-lists-gateway-after.txt)、[product](../../../eval/verification/2026-11-17-go-gw-rr/p4-product-cards-after.txt) |
-| 5 | 停机顺序为 `redis,probe,http`（[p5-shutdown-before](../../../eval/verification/2026-11-17-go-gw-rr/p5-shutdown-before.txt)） | [p5-shutdown-after](../../../eval/verification/2026-11-17-go-gw-rr/p5-shutdown-after.txt) |
-| 6 | `mock-captcha-ok` 在发码和登录中都被判为通过（[p6-captcha-before](../../../eval/verification/2026-11-17-go-gw-rr/p6-captcha-before.txt)） | [p6-captcha-after](../../../eval/verification/2026-11-17-go-gw-rr/p6-captcha-after.txt) |
-| 7 | 两种情形下旧会话仍有效，旧刷新令牌仍能刷新。失败 3 次后，用新密码登录要求人机验证；锁定后，用新密码登录返回 `ACCOUNT_LOCKED`（[p7-reset-before](../../../eval/verification/2026-11-17-go-gw-rr/p7-reset-before.txt)） | [p7-reset-after](../../../eval/verification/2026-11-17-go-gw-rr/p7-reset-after.txt) |
+| 1 | 收藏返回 500，日志中的原始错误为 `CROSSSLOT Keys in request don't hash to the same slot`（`p1-fav-cluster-before`） | `p1-fav-cluster-after` |
+| 2 | 网关只返回第一页 10 条，游标为 `MTA`；第二页返回 400 “游标不合法”；星级汇总只统计 20 条，为 `5:20`（`网关`）。product 有 25 条评价时，第一页返回 20 条，`has_more=false`，游标为空（`product`） | `网关`、`product` |
+| 3 | 购物车有 101 行时返回 400，提示“规格数须在 1–100”。读取视图失败后，同一个键重试仍拿到缓存的 400，勾选只执行了 1 次（`p3-cart-before`） | TestCart 系列全部通过（`p3-cart-after`） |
+| 4 | 收藏一件已下架商品后，`/me/favorites` 返回 404（`p4-saved-lists-before`）。修复前没有 product 新 RPC，因此修复前证据只有网关 | `网关`、`product` |
+| 5 | 停机顺序为 `redis,probe,http`（`p5-shutdown-before`） | `p5-shutdown-after` |
+| 6 | `mock-captcha-ok` 在发码和登录中都被判为通过（`p6-captcha-before`） | `p6-captcha-after` |
+| 7 | 两种情形下旧会话仍有效，旧刷新令牌仍能刷新。失败 3 次后，用新密码登录要求人机验证；锁定后，用新密码登录返回 `ACCOUNT_LOCKED`（`p7-reset-before`） | `p7-reset-after` |
 
 最终版本 `55c74ce`（工作区干净）：
 
 - `go build ./...` 通过。
-- `go vet ./gateways/buyer-gateway/... ./services/user/... ./services/product/... ./services/cart/...` 通过（[final-build-vet](../../../eval/verification/2026-11-17-go-gw-rr/final-build-vet.txt)）。
-- buyer-gateway 53 个顶层用例通过（[final-buyer-gateway](../../../eval/verification/2026-11-17-go-gw-rr/final-buyer-gateway.txt)）。
-- user 7 个通过（[final-user](../../../eval/verification/2026-11-17-go-gw-rr/final-user.txt)）。
-- product 16 个通过（[final-product](../../../eval/verification/2026-11-17-go-gw-rr/final-product.txt)）。
-- cart 15 个通过（[final-cart](../../../eval/verification/2026-11-17-go-gw-rr/final-cart.txt)）。
+- `go vet ./gateways/buyer-gateway/... ./services/user/... ./services/product/... ./services/cart/...` 通过（`final-build-vet`）。
+- buyer-gateway 53 个顶层用例通过（`final-buyer-gateway`）。
+- user 7 个通过（`final-user`）。
+- product 16 个通过（`final-product`）。
+- cart 15 个通过（`final-cart`）。
 
 所有包都没有失败或跳过的用例。
 
-证据文件的内容指纹见 [内容指纹-SHA256.txt](../../../eval/verification/2026-11-17-go-gw-rr/内容指纹-SHA256.txt)。
+证据文件的内容指纹见 `内容指纹-SHA256.txt`。
 
 ### 迁移演练
 
-收藏键迁移脚本在临时单节点 Redis 8.2 容器中做了演练（[p1-key-migration-rehearsal-rerun](../../../eval/verification/2026-11-17-go-gw-rr/p1-key-migration-rehearsal-rerun.txt)）：
+收藏键迁移脚本在临时单节点 Redis 8.2 容器中做了演练（`p1-key-migration-rehearsal-rerun`）：
 
 - 旧键能并入新键。
 - 新键中已有的条目会保留。
