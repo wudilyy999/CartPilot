@@ -1,0 +1,72 @@
+name: Go commerce platform
+on:
+  push:
+    branches: [main]
+  pull_request:
+    paths:
+      - 'go.*'
+      - 'api/**'
+      - 'pkg/**'
+      - 'cmd/**'
+      - 'services/**'
+      - 'gateways/**'
+      - 'web/**'
+      - 'deploy/**'
+      - 'scripts/**'
+      - 'data/**'
+      - 'Makefile'
+      - '.gitignore'
+      - '.github/workflows/go-platform.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: commerce-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    timeout-minutes: 100
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+      - run: go vet ./...
+      - name: Full race regression with isolated MySQL and Redis
+        run: go test -race -count=1 -p 2 ./...
+      - name: Resolve all Compose profiles and Kubernetes resources
+        run: |
+          docker compose -f deploy/compose/docker-compose.yml -f deploy/compose/docker-compose.platform.yml --profile '*' config --quiet
+          make k8s-render
+  web:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: web
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: {node-version: '24'}
+      - run: corepack enable && pnpm install --frozen-lockfile
+      - run: pnpm typecheck && pnpm test && pnpm build
+      - name: Browser notice observer regression
+        run: node --test ../scripts/loadtest/observe_buyer_notice.test.cjs
+  tooling:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Known-format credential scan
+        run: python -m scripts.ci.secret_scan
+      - name: Go platform acceptance and deployment tooling
+        run: |
+          python -m unittest scripts.ci.test_secret_scan
+          python -m unittest discover -s scripts/loadtest/agent_notice
+          python -m unittest discover -s scripts/loadtest/go_burst -p 'test_*.py'
+          python -m unittest discover -s deploy/k8s

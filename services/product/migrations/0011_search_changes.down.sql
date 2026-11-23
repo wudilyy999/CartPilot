@@ -1,0 +1,17 @@
+DROP TRIGGER search_category_delete;
+DROP TRIGGER search_category_update;
+DROP TRIGGER search_category_insert;
+DROP TRIGGER search_shop_delete;
+DROP TRIGGER search_shop_update;
+DROP TRIGGER search_shop_insert;
+DROP TRIGGER search_spu_detail_delete;
+DROP TRIGGER search_spu_detail_update;
+DROP TRIGGER search_spu_detail_insert;
+DROP TRIGGER search_sku_delete;
+DROP TRIGGER search_sku_update;
+DROP TRIGGER search_sku_insert;
+DROP TRIGGER search_spu_delete;
+DROP TRIGGER search_spu_update;
+DROP TRIGGER search_spu_insert;
+DROP TABLE search_change;
+DROP TABLE search_change_lock;

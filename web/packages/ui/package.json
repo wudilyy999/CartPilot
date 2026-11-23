@@ -1,0 +1,6 @@
+{ "name": "@voyacart/ui", "private": true, "type": "module",
+  "exports": { ".": "./src/index.ts", "./tokens.css": "./src/tokens.css", "./base.css": "./src/base.css", "./console.css": "./src/console.css" },
+  "scripts": { "typecheck": "tsc -p .", "test": "vitest run" },
+  "dependencies": { "@voyacart/contracts": "workspace:*", "clsx": "2.1.1", "lucide-react": "1.72.0" },
+  "peerDependencies": { "react": "19.3.1" },
+  "devDependencies": { "typescript": "7.0.2", "vitest": "5.1.0", "@types/react": "19.3.0", "react": "19.3.1" } }

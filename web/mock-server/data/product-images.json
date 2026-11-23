@@ -1,0 +1,753 @@
+{
+  "version": "2026-11-13",
+  "notice": "仅用于虚构商品的展示配图；库存照片与生成示意图均不证明具体 SKU 的品牌、颜色、材质、数量或尺寸。",
+  "products": {
+    "P1001": "travel-set",
+    "P1002": "suitcase",
+    "P1003": "lightweight-backpack",
+    "P1004": "headphones",
+    "P1005": "charger",
+    "P1006": "tea-set",
+    "P1007": "towel",
+    "P1008": "lantern",
+    "P1009": "silk-liner",
+    "P1010": "trekking-pole",
+    "P1011": "travel-set",
+    "P1012": "neck-pillow",
+    "P1013": "eye-mask",
+    "P1014": "packing-cube",
+    "P1015": "suitcase",
+    "P1016": "suitcase",
+    "P1017": "waist-pack",
+    "P1018": "rolltop-backpack",
+    "P1019": "packing-cube",
+    "P1020": "slippers",
+    "P1021": "collapsible-bottle",
+    "P1051": "passport-pouch",
+    "P1052": "luggage-scale",
+    "P1053": "silicone-earplugs",
+    "P1058": "eye-mask",
+    "P1059": "packing-cube",
+    "P1060": "luggage-strap",
+    "P1049": "lightweight-backpack",
+    "P1050": "suitcase",
+    "P1022": "earbuds",
+    "P1023": "earbuds",
+    "P1024": "charger",
+    "P1025": "charger-multiport",
+    "P1026": "power-bank",
+    "P1027": "usb-cable",
+    "P1028": "travel-adapter",
+    "P1029": "phone-tripod",
+    "P1030": "card-reader",
+    "P1054": "neck-fan",
+    "P1031": "mug",
+    "P1032": "mug",
+    "P1033": "cutlery",
+    "P1034": "linen-cushion",
+    "P1035": "stone-diffuser",
+    "P1036": "glass-pour-over",
+    "P1037": "cork-trivet",
+    "P1055": "garment-steamer",
+    "P1056": "shoe-bags",
+    "P1057": "umbrella",
+    "P1038": "flashlight",
+    "P1039": "lantern",
+    "P1040": "trekking-pole",
+    "P1047": "trekking-pole",
+    "P1041": "camping-stool",
+    "P1042": "sleeping-pad",
+    "P1043": "sleeping-bag",
+    "P1044": "climbing-rope",
+    "P1045": "bottle",
+    "P1046": "windbreaker",
+    "P1048": "titanium-cookware",
+    "R01": "backpack",
+    "R02": "neck-pillow",
+    "R03": "suitcase",
+    "R04": "packing-cube",
+    "R05": "charger",
+    "R06": "headphones",
+    "R07": "dock",
+    "R08": "power-bank",
+    "R09": "curtain",
+    "R10": "mug",
+    "R11": "storage-box",
+    "R12": "drying-rack",
+    "R13": "lantern",
+    "R14": "trekking-pole",
+    "R15": "sleeping-bag",
+    "R16": "bottle",
+    "R17": "shaver",
+    "R18": "travel-bottles-glass",
+    "R19": "hair-dryer",
+    "R20": "towel",
+    "R21": "food-box",
+    "R22": "metal-cutlery",
+    "R23": "pour-over",
+    "R24": "food-bag",
+    "R25": "desk-lamp",
+    "R26": "laptop-stand",
+    "R27": "mouse",
+    "R28": "folder",
+    "R29": "pet-carrier",
+    "R30": "steel-pet-fountain",
+    "R31": "gauze-towel",
+    "R32": "pet-brush"
+  },
+  "assets": {
+    "backpack": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 0,
+      "crop": {
+        "left": 0,
+        "top": 0,
+        "width": 314,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "packing-cube": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 1,
+      "crop": {
+        "left": 314,
+        "top": 0,
+        "width": 313,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "neck-pillow": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 2,
+      "crop": {
+        "left": 627,
+        "top": 0,
+        "width": 314,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "charger": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 3,
+      "crop": {
+        "left": 941,
+        "top": 0,
+        "width": 313,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "headphones": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 4,
+      "crop": {
+        "left": 0,
+        "top": 314,
+        "width": 314,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "power-bank": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 5,
+      "crop": {
+        "left": 314,
+        "top": 314,
+        "width": 313,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "dock": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 6,
+      "crop": {
+        "left": 627,
+        "top": 314,
+        "width": 314,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "bottle": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 7,
+      "crop": {
+        "left": 941,
+        "top": 314,
+        "width": 313,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "lantern": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 8,
+      "crop": {
+        "left": 0,
+        "top": 627,
+        "width": 314,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "sleeping-bag": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 9,
+      "crop": {
+        "left": 314,
+        "top": 627,
+        "width": 313,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "curtain": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 10,
+      "crop": {
+        "left": 627,
+        "top": 627,
+        "width": 314,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "storage-box": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 11,
+      "crop": {
+        "left": 941,
+        "top": 627,
+        "width": 313,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "mug": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 12,
+      "crop": {
+        "left": 0,
+        "top": 941,
+        "width": 314,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "food-box": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 13,
+      "crop": {
+        "left": 314,
+        "top": 941,
+        "width": 313,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "pour-over": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 14,
+      "crop": {
+        "left": 627,
+        "top": 941,
+        "width": 314,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "food-bag": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-a-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 15,
+      "crop": {
+        "left": 941,
+        "top": 941,
+        "width": 313,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "desk-lamp": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 0,
+      "crop": {
+        "left": 0,
+        "top": 0,
+        "width": 314,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "laptop-stand": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 1,
+      "crop": {
+        "left": 314,
+        "top": 0,
+        "width": 313,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "pet-carrier": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 3,
+      "crop": {
+        "left": 941,
+        "top": 0,
+        "width": 313,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "travel-bottles": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 6,
+      "crop": {
+        "left": 627,
+        "top": 314,
+        "width": 314,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "hair-dryer": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 7,
+      "crop": {
+        "left": 941,
+        "top": 314,
+        "width": 313,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "camping-stool": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 8,
+      "crop": {
+        "left": 0,
+        "top": 627,
+        "width": 314,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "suitcase": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 9,
+      "crop": {
+        "left": 314,
+        "top": 627,
+        "width": 313,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "travel-set": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 10,
+      "crop": {
+        "left": 627,
+        "top": 627,
+        "width": 314,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "trekking-pole": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 11,
+      "crop": {
+        "left": 941,
+        "top": 627,
+        "width": 313,
+        "height": 314
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "eye-mask": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 12,
+      "crop": {
+        "left": 0,
+        "top": 941,
+        "width": 314,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "earbuds": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 13,
+      "crop": {
+        "left": 314,
+        "top": 941,
+        "width": 313,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "passport-pouch": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 14,
+      "crop": {
+        "left": 627,
+        "top": 941,
+        "width": 314,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "luggage-scale": {
+      "kind": "generated-illustration",
+      "source": "frontend/public/products/catalog-atlas-b-v1.png",
+      "source_record": "frontend/public/products/generation-20261010.json",
+      "cell": 15,
+      "crop": {
+        "left": 941,
+        "top": 941,
+        "width": 313,
+        "height": 313
+      },
+      "changes": "从项目已有生成图集中裁出单格并转为 WebP。"
+    },
+    "slippers": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of one pair of lightweight foldable travel slippers in charcoal linen fabric with soft thin foldable soles, one slipper slightly folded to show flexibility. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "luggage-strap": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a charcoal woven luggage strap coiled neatly, clearly visible rectangular three-digit combination lock buckle, no suitcase. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "collapsible-bottle": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a single collapsible silicone drinking bottle with accordion folds, gray silicone body and brushed steel screw cap, standing fully extended. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "usb-cable": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of one neatly coiled braided gray three-in-one magnetic charging cable, USB input and three distinctly visible small interchangeable charging connector heads. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "rolltop-backpack": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a sage gray waterproof roll-top travel backpack, buckle closure, welded seams and two shoulder straps. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "travel-adapter": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a compact white universal international travel plug adapter with retractable metal plug prongs and USB-C ports, isolated on its own. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "waist-pack": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a compact graphite nylon travel waist pack, zip front compartment, adjustable webbing strap neatly arranged around the bag. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "card-reader": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a compact silver USB 3 memory card reader with USB-C connector and visible SD and microSD slots, no memory cards and no hub with HDMI ports. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "neck-fan": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a white wearable U-shaped bladeless neck fan with small air vents lining both arms, rounded smooth body. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "linen-cushion": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of one square natural oatmeal linen cushion cover displayed on a plump pillow, subtle woven texture, no sofa or bed. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "shoe-bags": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of two matching beige nylon zippered travel shoe bags with small mesh ventilation panels and carry handles, empty bags, no shoes. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "flashlight": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a tiny unbranded matte graphite keychain flashlight with short cylindrical metal body, small circular lens and a silver split ring. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "stone-diffuser": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a small unglazed porous off-white ceramic aroma diffuser stone on a shallow matching saucer, organic pebble form, no mist, no reeds and no candles. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "cork-trivet": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a neatly stacked set of three round natural cork heat-resistant trivets, warm tan cork grain with clean flat edges. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "windbreaker": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of one ultralight charcoal gray hooded windbreaker jacket, neatly laid flat with sleeves arranged to show the complete garment, no person and no mannequin. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "titanium-cookware": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a small lightweight titanium camping cookware set: brushed gray pot, matching lid, small pan and fold-out wire handles, no food. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "drying-rack": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of one modern folding aluminum clothes drying rack with two open wing panels, standing alone, symmetric parallel bars, no clothes and no room scene. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "travel-bottles-glass": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a coordinated set of three small clear glass refillable travel toiletry bottles with simple brushed silver screw caps, one capped pump bottle, no labels. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "shaver": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of one compact modern USB-rechargeable graphite electric travel shaver, rounded silver foil head and smooth dark handle, no charger cable and no bathroom props. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "silk-liner": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of one thin ivory silk travel sleeping bag liner, lightweight rectangular silk sleep sack with pillow pocket, laid out with a corner softly folded, not a padded sleeping bag. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "folder": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of one natural beige cotton fabric document organizer opened slightly to reveal brown kraft paper accordion dividers, A4 rectangular shape, no notebook. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "gauze-towel": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a neatly folded ivory cotton muslin baby bath towel, fine visible gauze weave, softly layered edges, no bear embroidery or toy. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "lightweight-backpack": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a compact lightweight charcoal nylon foldable travel daypack, thin ripstop fabric, simple front zipper pocket and shoulder straps, no bulky hiking frame. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "pet-brush": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of one pet grooming slicker brush with rounded fine stainless steel pins, small rectangular head and soft sage ergonomic handle, no pet. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "steel-pet-fountain": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: one standalone square ecommerce catalog image for a fictional Voyacart product. Primary request: premium photorealistic studio product photograph of a compact stainless steel pet drinking fountain with low rounded water bowl and small central spout, subtle thin stream of clear water, no pet. Warm off-white seamless background (#faf9f6), soft diffused studio light, realistic material textures and a delicate ground shadow. Center the complete product with about 18 percent breathing room around all edges, three-quarter front view unless a flat lay is specified. Restrained premium editorial product photography. No people, logos, brand names, text, watermarks, plants or unrelated props. No collage or multiple panels. This is a fictional product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "phone-tripod": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. A single square studio catalog photograph of one small silver aluminum mobile phone tripod with exactly three extended metal legs, compact black empty smartphone clamp on top, no phone and no gooseneck arm. Premium photorealistic material textures. Entire product centered with 18% breathing room on warm off-white seamless background #faf9f6, soft diffuse light and realistic ground shadow. No other objects, no people, no visible text or logos or watermark. Fictional Voyacart product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "charger-multiport": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. A single square studio catalog photograph of one compact graphite rectangular GaN wall charger with exactly four charging ports on its front face: three USB-C and one USB-A, folded metal AC plug visible at the back. Premium photorealistic material textures. Entire product centered with 18% breathing room on warm off-white seamless background #faf9f6, soft diffuse light and realistic ground shadow. No other objects, no people, no visible text or logos or watermark. Fictional Voyacart product illustration.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "tea-set": {
+      "kind": "generated-illustration",
+      "created_at": "2026-11-13",
+      "tool": "built-in image_gen",
+      "prompt": "Use case: product-mockup. Asset type: a square ecommerce catalog image for a fictional handmade coarse ceramic travel tea set. Primary request: premium photorealistic studio product photograph of one small unglazed earthy taupe ceramic teapot with a short spout and two matching small tea cups, arranged on a small circular ceramic tray. Warm off-white seamless background (#faf9f6), soft natural studio shadow, restrained Japanese handmade pottery, visible fine rough clay grain, unbranded. Entire coordinated set centered with 18% breathing room around edges, three-quarter front view. Realistic separate spout, lid, handles, cups, no implausible geometry. No people, no plants, no lifestyle props, no text, no logos, no watermark. This image is a fictional product illustration for Voyacart, not a real product advertisement. Make a single standalone image, not a collage.",
+      "changes": "缩放并转为 WebP。"
+    },
+    "metal-cutlery": {
+      "kind": "stock-photo",
+      "source": "https://www.pexels.com/photo/silver-spoon-and-fork-on-black-surface-10613356/",
+      "download_url": "https://images.pexels.com/photos/10613356/pexels-photo-10613356.jpeg?auto=compress&cs=tinysrgb&w=1000",
+      "creator": "Behrouz Alimardani",
+      "license": "https://www.pexels.com/license/",
+      "changes": "保留完整主体，补成正方形底图、缩放并转为 WebP。"
+    },
+    "cutlery": {
+      "kind": "stock-photo",
+      "source": "https://unsplash.com/photos/2qk6Y3VFHzk",
+      "download_url": "https://images.unsplash.com/photo-1556037867-bc64ed32b2af?auto=format&fit=max&w=1200&q=85",
+      "creator": "Good Soul Shop",
+      "license": "https://unsplash.com/license",
+      "changes": "保留完整主体，补成正方形底图、缩放并转为 WebP。"
+    },
+    "glass-pour-over": {
+      "kind": "stock-photo",
+      "source": "https://unsplash.com/photos/eUQhSQn4zkY",
+      "download_url": "https://images.unsplash.com/photo-1793078479671-0ac8c7a6ff70?auto=format&fit=max&w=1200&q=85",
+      "creator": "Roberto Rentería",
+      "license": "https://unsplash.com/license",
+      "changes": "保留完整主体，补成正方形底图、缩放并转为 WebP。"
+    },
+    "garment-steamer": {
+      "kind": "stock-photo",
+      "source": "https://www.pexels.com/photo/elegant-handheld-garment-steamer-with-towels-30238392/",
+      "download_url": "https://images.pexels.com/photos/30238392/pexels-photo-30238392.jpeg?auto=compress&cs=tinysrgb&w=1200",
+      "creator": "Mohammad abasi",
+      "license": "https://www.pexels.com/license/",
+      "changes": "保留完整主体，补成正方形底图、缩放并转为 WebP。"
+    },
+    "sleeping-pad": {
+      "kind": "stock-photo",
+      "source": "https://www.pexels.com/photo/camping-gear-inflatable-pillow-on-sleeping-pad-31443013/",
+      "download_url": "https://images.pexels.com/photos/31443013/pexels-photo-31443013.jpeg?auto=compress&cs=tinysrgb&w=1200",
+      "creator": "Mykhailo Petrushchak",
+      "license": "https://www.pexels.com/license/",
+      "changes": "保留完整主体，补成正方形底图、缩放并转为 WebP。"
+    },
+    "climbing-rope": {
+      "kind": "stock-photo",
+      "source": "https://www.pexels.com/photo/colorful-climbing-ropes-coiled-on-concrete-32063437/",
+      "download_url": "https://images.pexels.com/photos/32063437/pexels-photo-32063437.jpeg?auto=compress&cs=tinysrgb&w=1200",
+      "creator": "Warren Yip",
+      "license": "https://www.pexels.com/license/",
+      "changes": "保留完整主体，补成正方形底图、缩放并转为 WebP。"
+    },
+    "umbrella": {
+      "kind": "stock-photo",
+      "source": "https://commons.wikimedia.org/wiki/File:Folding_umbrella_01.jpg",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/2/22/Folding_umbrella_01.jpg",
+      "creator": "Kritzolina",
+      "license": "https://creativecommons.org/licenses/by-sa/4.0/",
+      "changes": "保留完整主体，补成正方形底图、缩放并转为 WebP。"
+    },
+    "towel": {
+      "kind": "stock-photo",
+      "source": "https://commons.wikimedia.org/wiki/File:Mikrofaser-Handtuch_f%C3%BCr_Unterwegs.JPG",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/2/22/Mikrofaser-Handtuch_f%C3%BCr_Unterwegs.JPG?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "creator": "User:Mattes",
+      "license": "https://creativecommons.org/licenses/by/2.0/de/deed.en",
+      "changes": "保留完整主体，补成正方形底图、缩放并转为 WebP。"
+    },
+    "silicone-earplugs": {
+      "kind": "stock-photo",
+      "source": "https://commons.wikimedia.org/wiki/File:Musicians_orange_plugs.jpg",
+      "download_url": "https://upload.wikimedia.org/wikipedia/commons/b/bf/Musicians_orange_plugs.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=original",
+      "creator": "Light current",
+      "license": "https://creativecommons.org/licenses/by/2.5",
+      "changes": "保留完整主体，补成正方形底图、缩放并转为 WebP。"
+    },
+    "mouse": {
+      "kind": "stock-photo",
+      "source": "https://unsplash.com/photos/O5CZSXxT8NE",
+      "download_url": "https://images.unsplash.com/photo-1707592691247-5c3a1c7ba0e3?auto=format&fit=max&w=1200&q=85",
+      "creator": "Barry A",
+      "license": "https://unsplash.com/license",
+      "changes": "保留完整主体，补成正方形底图、缩放并转为 WebP。"
+    }
+  }
+}

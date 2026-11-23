@@ -1,0 +1,66 @@
+/* 商家后台与运营后台共用的布局语言：浅灰底、白色内容面、毛玻璃顶栏、无重阴影。 */
+.vc-console { display: grid; grid-template-columns: 232px minmax(0, 1fr); min-height: 100vh; background: var(--vc-bg-subtle); }
+.vc-console__side { position: sticky; top: 0; height: 100vh; display: flex; flex-direction: column; gap: 8px; padding: 18px 12px; border-right: 1px solid var(--vc-line); background: var(--vc-bg-subtle); overflow-y: auto; }
+.vc-console__brand { display: flex; align-items: center; gap: 8px; padding: 2px 10px 14px; }
+.vc-console__main { display: flex; flex-direction: column; min-width: 0; }
+.vc-console__top { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 12px; height: 56px; padding: 0 32px; background: var(--vc-glass); backdrop-filter: var(--vc-glass-blur); -webkit-backdrop-filter: var(--vc-glass-blur); border-bottom: 1px solid var(--vc-glass-line); }
+.vc-console__top-spacer { flex: 1; }
+.vc-console__menu, .vc-console__scrim { display: none; }
+.vc-console__content { width: 100%; max-width: 1440px; margin: 0 auto; padding: 32px 40px 64px; }
+
+.vc-page-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 24px; margin-bottom: 28px; }
+.vc-page-head h1 { font-size: 28px; line-height: 1.15; letter-spacing: -0.02em; }
+.vc-page-head p { margin-top: 6px; font-size: 14px; color: var(--vc-text-secondary); }
+.vc-page-head__actions { display: flex; gap: 8px; flex-wrap: wrap; }
+
+.vc-panel { background: var(--vc-bg-elevated); border-radius: var(--vc-radius-lg); padding: 24px; }
+.vc-panel + .vc-panel { margin-top: 20px; }
+.vc-panel__head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
+.vc-panel__title { font-size: 17px; font-weight: 600; letter-spacing: -0.01em; }
+.vc-panel__hint { font-size: 13px; color: var(--vc-text-secondary); }
+
+.vc-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 16px; }
+.vc-kpi { background: var(--vc-bg-elevated); border-radius: var(--vc-radius-lg); padding: 20px 22px; }
+.vc-kpi__label { font-size: 13px; color: var(--vc-text-secondary); }
+.vc-kpi__value { margin-top: 8px; font-family: var(--vc-font-display); font-size: 30px; font-weight: 600; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.vc-kpi__delta { margin-top: 4px; font-size: 12px; color: var(--vc-text-tertiary); font-variant-numeric: tabular-nums; }
+.vc-kpi__delta--up { color: var(--vc-success); }
+.vc-kpi__delta--down { color: var(--vc-danger); }
+
+.vc-cell-title { font-weight: 500; color: var(--vc-text); }
+.vc-cell-sub { font-size: 12px; color: var(--vc-text-tertiary); }
+.vc-mono { font-family: ui-monospace, "SF Mono", Menlo, monospace; font-size: 12.5px; }
+.vc-dot { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.vc-dot::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+.vc-forbidden { display: grid; place-items: center; min-height: 60vh; }
+
+/* 浮层玻璃：Ant Design 的弹层背景取 --vc-glass-strong，这里补上模糊。 */
+.ant-dropdown-menu, .ant-select-dropdown, .ant-picker-dropdown .ant-picker-panel-container, .ant-popover-container, .ant-modal-container, .ant-drawer-section, .ant-message-notice-content, .ant-notification-notice, .ant-dropdown .ant-dropdown-menu-submenu-popup .ant-dropdown-menu { -webkit-backdrop-filter: var(--vc-glass-blur); backdrop-filter: var(--vc-glass-blur); }
+.ant-modal-mask, .ant-drawer-mask { -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+
+/* 窄屏：侧栏收进左侧玻璃抽屉，内容区单列，表格可横向滑动。 */
+@media (max-width: 1024px) {
+  .vc-console { grid-template-columns: minmax(0, 1fr); }
+  .vc-console__side { position: fixed; z-index: 80; top: 8px; bottom: 8px; left: 8px; width: 264px; height: auto; border: 0; border-radius: 20px; background: var(--vc-glass-strong); backdrop-filter: var(--vc-glass-blur); -webkit-backdrop-filter: var(--vc-glass-blur); box-shadow: inset 0 1px 0 var(--vc-glass-edge), var(--vc-glass-shadow); transform: translateX(calc(-100% - 16px)); transition: transform var(--vc-dur) var(--vc-ease-out); }
+  .vc-console[data-nav-open] .vc-console__side { transform: none; }
+  .vc-console__scrim { position: fixed; inset: 0; z-index: 79; display: block; background: rgba(0, 0, 0, 0.24); backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); opacity: 0; pointer-events: none; transition: opacity var(--vc-dur) var(--vc-ease); }
+  .vc-console[data-nav-open] .vc-console__scrim { opacity: 1; pointer-events: auto; }
+  .vc-console__menu { display: inline-grid; place-items: center; width: 34px; height: 34px; margin-left: -8px; border: 0; border-radius: 50%; background: transparent; color: var(--vc-text); }
+  .vc-console__menu:hover { background: var(--vc-fill); }
+  .vc-console__menu svg { width: 18px; height: 18px; }
+  .vc-console__top { padding: 0 16px; }
+  .vc-console__content { padding: 20px 16px 48px; }
+  .vc-page-head { flex-wrap: wrap; align-items: flex-start; gap: 12px; }
+  .vc-page-head h1 { font-size: 24px; }
+  .vc-panel { padding: 18px; }
+  .vc-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .vc-kpi { padding: 16px; }
+  .vc-kpi__value { font-size: 24px; }
+}
+@media (max-width: 640px) {
+  .vc-kpi__value { font-size: 20px; }
+  .ant-table-wrapper .ant-table-container { overflow-x: auto; }
+  .ant-table-wrapper table { min-width: 720px; }
+  .vc-console__content .ant-segmented { max-width: 100%; overflow-x: auto; scrollbar-width: none; }
+  .vc-panel__head { flex-wrap: wrap; }
+}

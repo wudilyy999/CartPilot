@@ -1,0 +1,16 @@
+DROP TABLE `cart_item_15`;
+DROP TABLE `cart_item_14`;
+DROP TABLE `cart_item_13`;
+DROP TABLE `cart_item_12`;
+DROP TABLE `cart_item_11`;
+DROP TABLE `cart_item_10`;
+DROP TABLE `cart_item_09`;
+DROP TABLE `cart_item_08`;
+DROP TABLE `cart_item_07`;
+DROP TABLE `cart_item_06`;
+DROP TABLE `cart_item_05`;
+DROP TABLE `cart_item_04`;
+DROP TABLE `cart_item_03`;
+DROP TABLE `cart_item_02`;
+DROP TABLE `cart_item_01`;
+DROP TABLE `cart_item_00`;

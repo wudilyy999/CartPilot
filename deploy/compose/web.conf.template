@@ -1,0 +1,26 @@
+log_format vc_api_redacted '$remote_addr [$time_local] "$request_method $uri $server_protocol" $status $body_bytes_sent';
+
+server {
+    listen 8080;
+    server_name _;
+    root /usr/share/nginx/html;
+    index index.html;
+
+    location / {
+        try_files $uri $uri/ /index.html;
+    }
+
+    location /api/ {
+        access_log /dev/stdout vc_api_redacted;
+        client_max_body_size 6m;
+        proxy_pass http://${VC_WEB_GATEWAY};
+        proxy_http_version 1.1;
+        proxy_set_header Host $http_host;
+        proxy_set_header X-Forwarded-For $remote_addr;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_buffering off;
+        proxy_read_timeout 75s;
+    }
+
+    ${VC_WEB_PAYMOCK_LOCATION}
+}

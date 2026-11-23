@@ -1,0 +1,149 @@
+{
+  "date": "2026-11-23",
+  "runtime_source_commit": "e8c7180ebce4669e9cc81b70aa64d247693c2598",
+  "runtime": "fresh local clone, linux/arm64 Docker Compose, empty persistent database volumes",
+  "startup": {
+    "running_services": 29,
+    "one_shot_success": 3,
+    "web_builds": 3,
+    "database_migration": "passed"
+  },
+  "portal_cases": [
+    {
+      "case": "buyer_sms",
+      "http": 201
+    },
+    {
+      "case": "buyer_register",
+      "http": 201
+    },
+    {
+      "case": "buyer_overview",
+      "http": 200
+    },
+    {
+      "case": "buyer_page",
+      "rendered": true
+    },
+    {
+      "case": "admin_login",
+      "http": 200
+    },
+    {
+      "case": "admin_dashboard",
+      "http": 200
+    },
+    {
+      "case": "admin_page",
+      "rendered": true
+    },
+    {
+      "case": "merchant_login",
+      "http": 201
+    },
+    {
+      "case": "merchant_application",
+      "http": 200
+    },
+    {
+      "case": "merchant_page",
+      "rendered": true
+    },
+    {
+      "case": "merchant_category_list",
+      "http": 200
+    },
+    {
+      "case": "merchant_upload_synthetic_license",
+      "http": 201
+    },
+    {
+      "case": "merchant_create_application",
+      "http": 201
+    },
+    {
+      "case": "merchant_submit_application",
+      "http": 200
+    },
+    {
+      "case": "admin_read_application",
+      "http": 200
+    },
+    {
+      "case": "admin_approve_application",
+      "http": 200
+    },
+    {
+      "case": "merchant_approved_page",
+      "rendered": true
+    },
+    {
+      "case": "merchant_staff_shops",
+      "http": 200
+    },
+    {
+      "case": "merchant_select_shop",
+      "http": 200
+    },
+    {
+      "case": "merchant_dashboard",
+      "http": 200
+    },
+    {
+      "case": "merchant_dashboard_page",
+      "rendered": true
+    }
+  ],
+  "interview": {
+    "same_key": {
+      "clients": 8,
+      "codes": {
+        "409/IDEMPOTENCY_IN_PROGRESS": 7,
+        "receipt_lost": 1
+      },
+      "trades_before": 0,
+      "trades_after_burst": 1,
+      "trades_after_retry": 1,
+      "same_trade_number": true
+    },
+    "inventory": {
+      "clients": 12,
+      "initial_available": 3,
+      "outcomes": {
+        "insufficient": 9,
+        "reserved": 3
+      },
+      "after_reserve": {
+        "available": 0,
+        "reserved": 3,
+        "sold": 0
+      },
+      "after_release_and_replay": {
+        "available": 3,
+        "reserved": 0,
+        "sold": 0,
+        "reserve_ledgers": 3,
+        "release_ledgers": 3
+      }
+    }
+  },
+  "focused_regression": {
+    "receipt_loss_go": "passed",
+    "notice_tools_python": 37,
+    "compose_config": "passed"
+  },
+  "repeat_from_final_clone": {
+    "source_commit": "e5a8b7c",
+    "order_and_inventory": "passed"
+  },
+  "cleanup": {
+    "temporary_project_removed": true,
+    "existing_volumes_preserved": 56,
+    "existing_containers_preserved": 60,
+    "temporary_volumes_removed": 6,
+    "project_builder_cache_before_gb": 5.301,
+    "project_builder_cache_after_bytes": 0,
+    "go_cache_before_kib": 1048816,
+    "go_cache_after_kib": 8
+  }
+}

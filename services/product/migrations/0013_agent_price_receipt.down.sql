@@ -1,0 +1,1 @@
+DROP TABLE product_agent_price_receipt;

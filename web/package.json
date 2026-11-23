@@ -1,0 +1,20 @@
+{
+  "name": "voyacart-web",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "mock": "pnpm --filter @voyacart/mock-server dev",
+    "dev:buyer": "pnpm --filter @voyacart/buyer dev",
+    "dev:merchant": "pnpm --filter @voyacart/merchant dev",
+    "dev:admin": "pnpm --filter @voyacart/admin dev",
+    "dev": "pnpm -r --parallel --filter './apps/*' --filter @voyacart/mock-server dev",
+    "typecheck": "pnpm -r typecheck",
+    "build": "pnpm -r --filter './apps/*' build",
+    "test": "pnpm -r --workspace-concurrency=1 run test --maxWorkers=2",
+    "e2e:compose": "node e2e/compose.mjs"
+  },
+  "packageManager": "pnpm@12.11.2",
+  "devDependencies": {
+    "playwright-core": "1.65.1"
+  }
+}

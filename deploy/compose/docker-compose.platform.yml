@@ -1,0 +1,624 @@
+x-platform-env: &platform-env
+  OTEL_EXPORTER_OTLP_ENDPOINT: "${OTEL_EXPORTER_OTLP_ENDPOINT:-}"
+  OTEL_TRACES_SAMPLER: parentbased_traceidratio
+  OTEL_TRACES_SAMPLER_ARG: "${VC_TRACE_SAMPLE_RATIO:-0.05}"
+  VC_MYSQL_POOL_MAX_OPEN: "${VC_MYSQL_POOL_MAX_OPEN:-12}"
+  VC_MYSQL_POOL_MAX_IDLE: "${VC_MYSQL_POOL_MAX_IDLE:-4}"
+  VC_ETCD_ENDPOINTS: etcd:2379
+  VC_MQ_ENDPOINT: rocketmq-broker:8081
+  VC_REDIS_ADDR: redis-core:6379
+  VC_REDIS_ADDRS: redis-core:6379
+  VC_LLM_SERVICE_ADDR: llm-gateway:9016
+  VC_PROBE_ADDR: "0.0.0.0:8082"
+  VC_USER_SERVICE_ADDR: user:8888
+  VC_MERCHANT_SERVICE_ADDR: merchant:8889
+  VC_PRODUCT_SERVICE_ADDR: product:8890
+  VC_INVENTORY_SERVICE_ADDR: inventory:8891
+  VC_ORDER_SERVICE_ADDR: order:8892
+  VC_MARKETING_SERVICE_ADDR: marketing:8893
+  VC_PAYMENT_SERVICE_ADDR: payment:8894
+  VC_CART_SERVICE_ADDR: cart:8895
+  VC_NOTIFY_SERVICE_ADDR: notify:8896
+  VC_SETTLEMENT_SERVICE_ADDR: settlement:8897
+  VC_LOGISTICS_SERVICE_ADDR: logistics:8898
+  VC_AFTERSALE_SERVICE_ADDR: aftersale:8899
+
+x-platform: &platform
+  image: ${VC_PLATFORM_IMAGE:-voyacart-platform:local}
+  pull_policy: never
+  restart: on-failure
+  stop_grace_period: 30s
+  healthcheck:
+    test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/readyz"]
+    interval: 3s
+    timeout: 2s
+    retries: 25
+
+x-domain-dependencies: &domain-dependencies
+  platform-migrate: { condition: service_completed_successfully }
+  redis-core: { condition: service_healthy }
+  etcd: { condition: service_healthy }
+  rocketmq-topics: { condition: service_completed_successfully }
+
+x-domain: &domain
+  <<: *platform
+  secrets: [mysql_app_password]
+  depends_on: *domain-dependencies
+
+x-core-domain: &core-domain
+  <<: *domain
+  profiles: [core]
+
+services:
+
+  prometheus:
+    image: prom/prometheus:v3.5.0@sha256:63805ebb8d2b3920190daf1cb14a60871b16fd38bed42b857a3182bc621f4996
+    profiles: [obs]
+    command: [--config.file=/etc/prometheus/prometheus.yml, --storage.tsdb.retention.time=2d, --storage.tsdb.retention.size=256MB]
+    ports: ["127.0.0.1:${VC_PROMETHEUS_PORT:-19090}:9090"]
+    volumes:
+      - ./observability/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+      - ./observability/rules.yml:/etc/prometheus/voyacart.rules.yml:ro
+      - prometheus-data:/prometheus
+  jaeger:
+    image: jaegertracing/jaeger:2.10.0@sha256:8c593d8048d86334eb52dba26633b6c846b8ecbe5c22905702c932ae97baeb42
+    profiles: [obs]
+    ports: ["127.0.0.1:${VC_JAEGER_PORT:-19686}:16686"]
+  grafana:
+    image: grafana/grafana:12.3.1@sha256:2175aaa91c96733d86d31cf270d5310b278654b03f5718c59de12a865380a31f
+    profiles: [obs]
+    environment:
+      GF_AUTH_ANONYMOUS_ENABLED: "true"
+      GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer
+      GF_AUTH_DISABLE_LOGIN_FORM: "true"
+      GF_SECURITY_DISABLE_INITIAL_ADMIN_CREATION: "true"
+    ports: ["127.0.0.1:${VC_GRAFANA_PORT:-13000}:3000"]
+    volumes:
+      - ./observability/datasources.yml:/etc/grafana/provisioning/datasources/platform.yml:ro
+      - ./observability/dashboards.yml:/etc/grafana/provisioning/dashboards/platform.yml:ro
+      - ./observability/platform.json:/etc/grafana/voyacart/platform.json:ro
+  redis-core:
+    image: redis:8.2-alpine@sha256:da23c2478319ceb4903857d77a2fd7aa5137d9e9d4c8165dafbacedac6403e95
+    profiles: [core, ai]
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory-policy", "noeviction"]
+    volumes:
+      - redis-core-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      retries: 30
+
+  platform-migrate:
+    image: ${VC_PLATFORM_IMAGE:-voyacart-platform:local}
+    build:
+      context: ../..
+      dockerfile: deploy/compose/platform.Dockerfile
+    profiles: [core, ai]
+    command: ["platform-migrate"]
+    environment:
+      VC_MYSQL_HOST: mysql:3306
+      VC_MYSQL_ROOT_PASSWORD_FILE: /run/secrets/mysql_root_password
+      VC_MYSQL_APP_PASSWORD_FILE: /run/secrets/mysql_app_password
+    secrets: [mysql_root_password, mysql_app_password]
+    depends_on:
+      mysql: { condition: service_healthy }
+    restart: "no"
+
+  user:
+    <<: *core-domain
+    command: ["user"]
+    environment:
+      <<: *platform-env
+      VC_USER_ADDR: "0.0.0.0:8888"
+      VC_MYSQL_SCHEMA: user_db
+      VC_DEV_CODE: "true"
+      VC_JWT_KID: buyer-v1
+      VC_JWT_PRIVATE_FILE: /run/secrets/buyer_jwt_private
+      VC_PII_KEY_FILE: /run/secrets/pii_key
+      VC_PII_MAC_KEY_FILE: /run/secrets/pii_mac_key
+      VC_ORDER_LOOKUP_RPC_KEY_FILE: /run/secrets/order_lookup_rpc_key
+    secrets: [order_lookup_rpc_key, mysql_app_password, buyer_jwt_private, pii_key, pii_mac_key]
+
+  merchant:
+    <<: *core-domain
+    command: ["merchant"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_MERCHANT_ADDR: "0.0.0.0:8889"
+      VC_MYSQL_SCHEMA: merchant_db
+      VC_PII_KEY_FILE: /run/secrets/pii_key
+      VC_PII_MAC_KEY_FILE: /run/secrets/pii_mac_key
+    secrets: [admin_jwt_public, mysql_app_password, pii_key, pii_mac_key]
+
+  product:
+    <<: *core-domain
+    command: ["product"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_PRODUCT_ADDR: "0.0.0.0:8890"
+      VC_MYSQL_SCHEMA: product_db
+      VC_REVIEW_RPC_KEY_FILE: /run/secrets/review_rpc_key
+      VC_BUYER_ITEM_RPC_KEY_FILE: /run/secrets/buyer_item_rpc_key
+      VC_BUYER_REVIEW_RPC_KEY_FILE: /run/secrets/buyer_review_rpc_key
+      VC_AGENT_MERCHANT_EFFECTS_RPC_KEY_FILE: /run/secrets/agent_merchant_effects_rpc_key
+      VC_MERCHANT_PRODUCT_RPC_KEY_FILE: /run/secrets/merchant_product_rpc_key
+      VC_SHOP_STATS_RPC_KEY_FILE: /run/secrets/shop_stats_rpc_key
+      VC_BUYER_VISIT_RPC_KEY_FILE: /run/secrets/buyer_visit_rpc_key
+    secrets: [admin_jwt_public,buyer_visit_rpc_key, shop_stats_rpc_key, merchant_product_rpc_key, agent_merchant_effects_rpc_key, mysql_app_password, review_rpc_key, buyer_item_rpc_key, buyer_review_rpc_key]
+
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.13@sha256:b9f90aa70522c9a26ded74095755ba574294474e4a1cde902c0bc221e2a15daf
+    profiles: [core]
+    environment:
+      discovery.type: single-node
+      xpack.security.enabled: "false"
+      ingest.geoip.downloader.enabled: "false"
+      ES_JAVA_OPTS: "-Xms384m -Xmx384m"
+    networks: [search-index]
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=2s"]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+  search:
+    <<: *platform
+    profiles: [core]
+    secrets: [admin_jwt_public]
+    command: ["search"]
+    networks: [default, search-index]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_SEARCH_ADDR: "0.0.0.0:9017"
+      VC_ELASTICSEARCH_URL: http://elasticsearch:9200
+      VC_SEARCH_INFERENCE_ID: "${VC_SEARCH_INFERENCE_ID:-}"
+      VC_SEARCH_VECTOR_DIMENSIONS: "${VC_SEARCH_VECTOR_DIMENSIONS:-384}"
+      VC_SEARCH_SYNC_INTERVAL: ${VC_SEARCH_SYNC_INTERVAL:-2s}
+      VC_SEARCH_SYNC_TIMEOUT: ${VC_SEARCH_SYNC_TIMEOUT:-5m}
+    depends_on:
+      elasticsearch: { condition: service_healthy }
+      product: { condition: service_healthy }
+      redis-core: { condition: service_healthy }
+      etcd: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8082/readyz"]
+      interval: 3s
+      timeout: 2s
+      retries: 55
+
+  inventory:
+    <<: *core-domain
+    command: ["inventory"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_INVENTORY_ADDR: "0.0.0.0:8891"
+      VC_MYSQL_SCHEMA: inventory_db
+      VC_ORDER_PAID_QUERY_URL: http://order:8082/internal/orders/state
+      VC_AGENT_MERCHANT_EFFECTS_RPC_KEY_FILE: /run/secrets/agent_merchant_effects_rpc_key
+    secrets: [admin_jwt_public, mysql_app_password, agent_merchant_effects_rpc_key]
+
+  order:
+    <<: *core-domain
+    command: ["order"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_ORDER_ADDR: "0.0.0.0:8892"
+      VC_ORDER_FAST_SQL: "${VC_ORDER_FAST_SQL:-true}"
+      VC_ORDER_LIMIT_PREPARE_QUEUE: "${VC_ORDER_LIMIT_PREPARE_QUEUE:-false}"
+      VC_MQ_POLLERS: ${VC_MQ_POLLERS:-56}
+      VC_FLASH_MQ_POLLERS: ${VC_ORDER_FLASH_MQ_POLLERS:-8}
+      VC_MYSQL_SCHEMA: order_db_0
+      VC_PII_KEY_FILE: /run/secrets/pii_key
+      VC_PII_MAC_KEY_FILE: /run/secrets/pii_mac_key
+      VC_ORDER_REVIEW_REPLAY_RPC_KEY_FILE: /run/secrets/order_review_replay_rpc_key
+      VC_ORDER_LOOKUP_RPC_KEY_FILE: /run/secrets/order_lookup_rpc_key
+      VC_BUYER_ITEM_RPC_KEY_FILE: /run/secrets/buyer_item_rpc_key
+      VC_AGENT_EFFECTS_RPC_KEY_FILE: /run/secrets/agent_effects_rpc_key
+      VC_SHOP_STATS_RPC_KEY_FILE: /run/secrets/shop_stats_rpc_key
+    secrets: [admin_jwt_public,shop_stats_rpc_key, agent_effects_rpc_key, mysql_app_password, pii_key, pii_mac_key, order_lookup_rpc_key, order_review_replay_rpc_key, buyer_item_rpc_key]
+
+  marketing:
+    <<: *core-domain
+    command: ["marketing"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_MARKETING_ADDR: "0.0.0.0:8893"
+      VC_MYSQL_SCHEMA: marketing_db
+      VC_MQ_POLLERS: ${VC_MARKETING_MQ_POLLERS:-16}
+      VC_FLASH_MQ_POLLERS: ${VC_MARKETING_FLASH_MQ_POLLERS:-8}
+      VC_ORDER_PAID_QUERY_URL: http://order:8082/internal/orders/state
+      VC_SHOP_MARKETING_RPC_KEY_FILE: /run/secrets/shop_marketing_rpc_key
+      VC_AGENT_EFFECTS_RPC_KEY_FILE: /run/secrets/agent_effects_rpc_key
+      VC_FLASH_OPERATIONS_RPC_KEY_FILE: /run/secrets/flash_operations_rpc_key
+    secrets: [admin_jwt_public, flash_operations_rpc_key, agent_effects_rpc_key, mysql_app_password, shop_marketing_rpc_key]
+
+  payment:
+    <<: *core-domain
+    command: ["payment"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_PAYMENT_ADDR: "0.0.0.0:8894"
+      VC_MYSQL_SCHEMA: payment_db
+      VC_PAYMOCK_PUBLIC_FILE: /run/secrets/paymock_public
+      VC_PAYMOCK_URL: /paymock/pay/
+      VC_PAYMOCK_API_URL: http://paymock:8099
+      VC_PAYMOCK_API_KEY_FILE: /run/secrets/paymock_api_key
+      VC_PAYMOCK_REVERSAL_KEY_FILE: /run/secrets/paymock_reversal_key
+      VC_AFTERSALE_REFUND_RPC_KEY_FILE: /run/secrets/aftersale_refund_rpc_key
+    secrets: [admin_jwt_public, aftersale_refund_rpc_key, mysql_app_password, paymock_public, paymock_api_key, paymock_reversal_key]
+
+  cart:
+    <<: *core-domain
+    command: ["cart"]
+    environment:
+      <<: *platform-env
+      VC_CART_ADDR: "0.0.0.0:8895"
+      VC_MYSQL_SCHEMA: cart_db
+      VC_AGENT_EFFECTS_RPC_KEY_FILE: /run/secrets/agent_effects_rpc_key
+    secrets: [mysql_app_password, agent_effects_rpc_key]
+
+  notify:
+    <<: *core-domain
+    secrets: [admin_jwt_public, mysql_app_password]
+    command: ["notify"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_NOTIFY_ADDR: "0.0.0.0:8896"
+      VC_MYSQL_SCHEMA: notify_db
+
+  settlement:
+    <<: *core-domain
+    command: ["settlement"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_SETTLEMENT_ADDR: "0.0.0.0:8897"
+      VC_PAYMOCK_PAYOUT_URL: ${VC_PAYMOCK_PAYOUT_URL-http://paymock:8099}
+      VC_PAYMOCK_PAYOUT_KEY_FILE: /run/secrets/paymock_payout_key
+      VC_PAYMOCK_PUBLIC_FILE: /run/secrets/paymock_public
+      VC_MYSQL_SCHEMA: settlement_db
+      VC_SETTLEMENT_RPC_KEY_FILE: /run/secrets/settlement_rpc_key
+      VC_SETTLEMENT_CYCLES_ENABLED: ${VC_SETTLEMENT_CYCLES_ENABLED:-false}
+      VC_AFTERSALE_REFUND_RPC_KEY_FILE: /run/secrets/aftersale_refund_rpc_key
+    secrets: [admin_jwt_public, aftersale_refund_rpc_key, mysql_app_password, settlement_rpc_key, paymock_payout_key, paymock_public]
+
+  logistics:
+    <<: *core-domain
+    command: ["logistics"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_LOGISTICS_ADDR: "0.0.0.0:8898"
+      VC_MYSQL_SCHEMA: logistics_db
+      VC_CARRIERMOCK_PUBLIC_FILE: /run/secrets/carriermock_public
+    secrets: [admin_jwt_public, mysql_app_password, carriermock_public]
+
+  aftersale:
+    <<: *core-domain
+    command: ["aftersale"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_AFTERSALE_ADDR: "0.0.0.0:8899"
+      VC_MYSQL_SCHEMA: aftersale_db
+      VC_CARRIERMOCK_PUBLIC_FILE: /run/secrets/carriermock_public
+      VC_ARBITRATION_RPC_KEY_FILE: /run/secrets/arbitration_rpc_key
+      VC_AFTERSALE_REFUND_RPC_KEY_FILE: /run/secrets/aftersale_refund_rpc_key
+      VC_AGENT_EFFECTS_RPC_KEY_FILE: /run/secrets/agent_effects_rpc_key
+      VC_BUYER_ITEM_RPC_KEY_FILE: /run/secrets/buyer_item_rpc_key
+      VC_SHOP_STATS_RPC_KEY_FILE: /run/secrets/shop_stats_rpc_key
+    secrets: [admin_jwt_public,carriermock_public, shop_stats_rpc_key, buyer_item_rpc_key, agent_effects_rpc_key, aftersale_refund_rpc_key, mysql_app_password, arbitration_rpc_key]
+
+  paymock:
+    <<: *platform
+    profiles: [core]
+    command: ["paymock"]
+    environment:
+      VC_PAYMOCK_ADDR: "0.0.0.0:8099"
+      VC_PAYMOCK_PAYOUT_CALLBACK_URL: http://settlement:8082/internal/settlement/payouts/notify
+      VC_PAYMOCK_PAYOUT_KEY_FILE: /run/secrets/paymock_payout_key
+      VC_PAYMOCK_PAYOUT_DECLINE_SHOP: ${VC_PAYMOCK_PAYOUT_DECLINE_SHOP:-0}
+      VC_MYSQL_SCHEMA: paymock_db
+      VC_PAYMOCK_API_KEY_FILE: /run/secrets/paymock_api_key
+      VC_PAYMOCK_REVERSAL_KEY_FILE: /run/secrets/paymock_reversal_key
+      VC_PAYMOCK_PRIVATE_FILE: /run/secrets/paymock_private
+      VC_PAYMOCK_CONFIRM_KEY_FILE: /run/secrets/paymock_confirm_key
+      VC_PAYMENT_SERVICE_ADDR: payment:8894
+    secrets: [mysql_app_password, paymock_private, paymock_confirm_key, paymock_api_key, paymock_reversal_key, paymock_payout_key]
+    depends_on:
+      payment: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8099/readyz"]
+
+  carriermock:
+    <<: *platform
+    profiles: [core]
+    command: ["carriermock"]
+    environment:
+      VC_CARRIERMOCK_ADDR: "0.0.0.0:8100"
+      VC_AFTERSALE_SERVICE_ADDR: aftersale:8899
+      VC_LOGISTICS_SERVICE_ADDR: logistics:8898
+      VC_CARRIERMOCK_PRIVATE_FILE: /run/secrets/carriermock_private
+      VC_CARRIERMOCK_API_KEY_FILE: /run/secrets/carriermock_api_key
+    secrets: [carriermock_private, carriermock_api_key]
+    depends_on:
+      logistics: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8100/readyz"]
+
+  buyer-gateway:
+    <<: *platform
+    profiles: [core]
+    command: ["buyer-gateway"]
+    environment:
+      <<: *platform-env
+      VC_HTTP_ADDR: "0.0.0.0:8080"
+      VC_JWT_PUBLIC_KID: buyer-v1
+      VC_JWT_PUBLIC_FILE: /run/secrets/buyer_jwt_public
+      VC_PAYMOCK_CONFIRM_KEY_FILE: /run/secrets/paymock_confirm_key
+      VC_APP_ENV: dev
+      VC_CAPTCHA_DEV_BYPASS: "true"
+      VC_AGENT_SERVICE_ADDR: agent:9015
+      VC_SEARCH_SERVICE_ADDR: search:9017
+      VC_AGENT_SSE_URL: http://agent:8015
+      VC_BUYER_INTERNAL_ADDR: "0.0.0.0:8083"
+      VC_AGENT_INTERNAL_KEY_FILE: /run/secrets/agent_internal_key
+      VC_BUYER_ITEM_RPC_KEY_FILE: /run/secrets/buyer_item_rpc_key
+      VC_BUYER_REVIEW_RPC_KEY_FILE: /run/secrets/buyer_review_rpc_key
+      VC_AGENT_EFFECTS_RPC_KEY_FILE: /run/secrets/agent_effects_rpc_key
+      VC_AGENT_BUYER_WRITE_KEY_FILE: /run/secrets/agent_buyer_write_key
+      VC_BUYER_VISIT_RPC_KEY_FILE: /run/secrets/buyer_visit_rpc_key
+    secrets: [buyer_visit_rpc_key, agent_effects_rpc_key, agent_buyer_write_key, buyer_jwt_public, agent_internal_key, paymock_confirm_key, buyer_item_rpc_key, buyer_review_rpc_key]
+    ports:
+      - "127.0.0.1:${VC_BUYER_API_PORT:-18180}:8080"
+    depends_on:
+      redis-core: { condition: service_healthy }
+      user: { condition: service_healthy }
+      product: { condition: service_healthy }
+      inventory: { condition: service_healthy }
+      order: { condition: service_healthy }
+      marketing: { condition: service_healthy }
+      payment: { condition: service_healthy }
+      cart: { condition: service_healthy }
+      notify: { condition: service_healthy }
+      logistics: { condition: service_healthy }
+      aftersale: { condition: service_healthy }
+
+  llm-gateway:
+    <<: *domain
+    profiles: [ai]
+    command: ["llm-gateway"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_MYSQL_SCHEMA: llm_db
+      VC_LLM_ADDR: "0.0.0.0:9016"
+      VC_LLM_HTTP_ADDR: "0.0.0.0:8016"
+      VC_AGENT_INTERNAL_KEY_FILE: /run/secrets/agent_internal_key
+    secrets: [mysql_app_password, agent_internal_key, admin_jwt_public]
+
+  agent:
+    <<: *domain
+    profiles: [ai]
+    command: ["agent"]
+    environment:
+      <<: *platform-env
+      VC_OPS_PUBLIC_KEY_FILE: /run/secrets/admin_jwt_public
+      VC_MYSQL_SCHEMA: agent_db
+      VC_AGENT_SPLIT_TRIGGER_GROUPS: ${VC_AGENT_SPLIT_TRIGGER_GROUPS:-true}
+      VC_AGENT_ADDR: "0.0.0.0:9015"
+      VC_AGENT_HTTP_ADDR: "0.0.0.0:8015"
+      VC_AGENT_COMMERCE_URL: http://buyer-gateway:8083
+      VC_AGENT_MERCHANT_COMMERCE_URL: http://merchant-gateway:8083
+      VC_LLM_GATEWAY_URL: http://llm-gateway:8016
+      VC_AGENT_INTERNAL_KEY_FILE: /run/secrets/agent_internal_key
+      VC_AGENT_METRICS_RPC_KEY_FILE: /run/secrets/agent_metrics_rpc_key
+      VC_AGENT_BUYER_WRITE_KEY_FILE: /run/secrets/agent_buyer_write_key
+      VC_AGENT_MERCHANT_WRITE_KEY_FILE: /run/secrets/agent_merchant_write_key
+    secrets: [admin_jwt_public, agent_merchant_write_key, agent_buyer_write_key, agent_metrics_rpc_key, mysql_app_password, agent_internal_key]
+    depends_on:
+      <<: *domain-dependencies
+      llm-gateway: { condition: service_healthy }
+
+  merchant-gateway:
+    <<: *platform
+    profiles: [core]
+    command: ["merchant-gateway"]
+    environment:
+      <<: *platform-env
+      VC_HTTP_ADDR: "0.0.0.0:8080"
+      VC_MERCHANT_JWT_PRIVATE_FILE: /run/secrets/merchant_jwt_private
+      VC_MERCHANT_JWT_PUBLIC_FILE: /run/secrets/merchant_jwt_public
+      VC_MERCHANT_GATEWAY_PII_KEY_FILE: /run/secrets/pii_key
+      VC_MERCHANT_GATEWAY_PII_MAC_KEY_FILE: /run/secrets/pii_mac_key
+      VC_AGENT_SERVICE_ADDR: agent:9015
+      VC_MERCHANT_INTERNAL_ADDR: "0.0.0.0:8083"
+      VC_AGENT_INTERNAL_KEY_FILE: /run/secrets/agent_internal_key
+      VC_SHOP_MARKETING_RPC_KEY_FILE: /run/secrets/shop_marketing_rpc_key
+      VC_AGENT_MERCHANT_WRITE_KEY_FILE: /run/secrets/agent_merchant_write_key
+      VC_AGENT_MERCHANT_EFFECTS_RPC_KEY_FILE: /run/secrets/agent_merchant_effects_rpc_key
+      VC_MERCHANT_PRODUCT_RPC_KEY_FILE: /run/secrets/merchant_product_rpc_key
+      VC_SHOP_STATS_RPC_KEY_FILE: /run/secrets/shop_stats_rpc_key
+    secrets: [shop_stats_rpc_key, merchant_product_rpc_key, agent_merchant_write_key, agent_merchant_effects_rpc_key, shop_marketing_rpc_key, merchant_jwt_private, merchant_jwt_public, pii_key, pii_mac_key, agent_internal_key]
+    depends_on:
+      redis-core: { condition: service_healthy }
+      merchant: { condition: service_healthy }
+      product: { condition: service_healthy }
+      inventory: { condition: service_healthy }
+      settlement: { condition: service_healthy }
+
+  admin-gateway:
+    <<: *platform
+    profiles: [core]
+    command: ["admin-gateway"]
+    environment:
+      <<: *platform-env
+      VC_AGENT_SERVICE_ADDR: agent:9015
+      VC_OPS_SERVICES: "${VC_OPS_SERVICES:-aftersale,agent,inventory,logistics,marketing,merchant,notify,order,payment,product,search,settlement}"
+      VC_ADMIN_HTTP_ADDR: "0.0.0.0:8017"
+      VC_MYSQL_SCHEMA: admin_db
+      VC_ADMIN_TOTP_KEY_FILE: /run/secrets/admin_totp_key
+      VC_ADMIN_JWT_PRIVATE_FILE: /run/secrets/admin_jwt_private
+      VC_SETTLEMENT_RPC_KEY_FILE: /run/secrets/settlement_rpc_key
+      VC_ARBITRATION_RPC_KEY_FILE: /run/secrets/arbitration_rpc_key
+      VC_ORDER_REVIEW_REPLAY_RPC_KEY_FILE: /run/secrets/order_review_replay_rpc_key
+      VC_ORDER_LOOKUP_RPC_KEY_FILE: /run/secrets/order_lookup_rpc_key
+      VC_REVIEW_RPC_KEY_FILE: /run/secrets/review_rpc_key
+      VC_AGENT_METRICS_RPC_KEY_FILE: /run/secrets/agent_metrics_rpc_key
+      VC_FLASH_OPERATIONS_RPC_KEY_FILE: /run/secrets/flash_operations_rpc_key
+    secrets: [flash_operations_rpc_key, agent_metrics_rpc_key, mysql_app_password, admin_totp_key, admin_jwt_private, settlement_rpc_key, arbitration_rpc_key, order_lookup_rpc_key, order_review_replay_rpc_key, review_rpc_key]
+    depends_on:
+      platform-migrate: { condition: service_completed_successfully }
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:8017/healthz"]
+
+  buyer-web:
+    profiles: [web]
+    image: ${VC_BUYER_WEB_IMAGE:-voyacart-web-buyer:local}
+    build:
+      context: ../..
+      dockerfile: deploy/compose/web.Dockerfile
+      args: { WEB_APP: buyer }
+    environment:
+      VC_WEB_GATEWAY: buyer-gateway:8080
+      VC_WEB_PAYMOCK_LOCATION: |
+        location /paymock/ {
+          access_log off;
+          proxy_pass http://paymock:8099;
+          proxy_set_header Host $$http_host;
+        }
+    ports:
+      - "127.0.0.1:${VC_BUYER_WEB_PORT:-18080}:8080"
+    depends_on:
+      buyer-gateway: { condition: service_healthy }
+      paymock: { condition: service_healthy }
+
+  merchant-web:
+    profiles: [web]
+    image: ${VC_MERCHANT_WEB_IMAGE:-voyacart-web-merchant:local}
+    build:
+      context: ../..
+      dockerfile: deploy/compose/web.Dockerfile
+      args: { WEB_APP: merchant }
+    environment:
+      VC_WEB_GATEWAY: merchant-gateway:8080
+      VC_WEB_PAYMOCK_LOCATION: ""
+    ports:
+      - "127.0.0.1:${VC_MERCHANT_WEB_PORT:-18081}:8080"
+    depends_on:
+      merchant-gateway: { condition: service_healthy }
+
+  admin-web:
+    profiles: [web]
+    image: ${VC_ADMIN_WEB_IMAGE:-voyacart-web-admin:local}
+    build:
+      context: ../..
+      dockerfile: deploy/compose/web.Dockerfile
+      args: { WEB_APP: admin }
+    environment:
+      VC_WEB_GATEWAY: admin-gateway:8017
+      VC_WEB_PAYMOCK_LOCATION: ""
+    ports:
+      - "127.0.0.1:${VC_ADMIN_WEB_PORT:-18082}:8080"
+    depends_on:
+      admin-gateway: { condition: service_healthy }
+
+secrets:
+  mysql_app_password:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/mysql_app_password
+  pii_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/pii_key
+  pii_mac_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/pii_mac_key
+  buyer_jwt_private:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/buyer_jwt_private.pem
+  buyer_jwt_public:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/buyer_jwt_public.pem
+  paymock_private:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/paymock_private.pem
+  paymock_public:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/paymock_public.pem
+  paymock_confirm_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/paymock_confirm_key
+  agent_internal_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/agent_internal_key
+  settlement_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/settlement_rpc_key
+  arbitration_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/arbitration_rpc_key
+  agent_effects_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/agent_effects_rpc_key
+  agent_buyer_write_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/agent_buyer_write_key
+  agent_merchant_effects_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/agent_merchant_effects_rpc_key
+  agent_merchant_write_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/agent_merchant_write_key
+  agent_metrics_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/agent_metrics_rpc_key
+  aftersale_refund_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/aftersale_refund_rpc_key
+  paymock_payout_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/paymock_payout_key
+  paymock_reversal_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/paymock_reversal_key
+  paymock_api_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/paymock_api_key
+  carriermock_private:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/carriermock_private.pem
+  carriermock_public:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/carriermock_public.pem
+  carriermock_api_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/carriermock_api_key
+  flash_operations_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/flash_operations_rpc_key
+  merchant_product_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/merchant_product_rpc_key
+  shop_stats_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/shop_stats_rpc_key
+  buyer_visit_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/buyer_visit_rpc_key
+  shop_marketing_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/shop_marketing_rpc_key
+  order_review_replay_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/order_review_replay_rpc_key
+  order_lookup_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/order_lookup_rpc_key
+  review_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/review_rpc_key
+  buyer_item_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/buyer_item_rpc_key
+  buyer_review_rpc_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/buyer_review_rpc_key
+  merchant_jwt_private:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/merchant_jwt_private.pem
+  merchant_jwt_public:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/merchant_jwt_public.pem
+  admin_jwt_public:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/admin_jwt_public.pem
+  admin_jwt_private:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/admin_jwt_private.pem
+  admin_totp_key:
+    file: ${VC_LOCAL_SECRETS_DIR:-./secrets}/admin_totp_key
+
+volumes:
+  prometheus-data:
+  redis-core-data:
+  elasticsearch-data:
+
+networks:
+  search-index:
+    internal: true

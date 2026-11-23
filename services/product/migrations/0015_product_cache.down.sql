@@ -1,0 +1,7 @@
+DROP TRIGGER product_cache_spu_detail_insert;
+DROP TRIGGER product_cache_spu_detail_update;
+DROP TRIGGER product_cache_spu_detail_delete;
+DROP TRIGGER product_cache_sku_insert;
+DROP TRIGGER product_cache_sku_update;
+DROP TRIGGER product_cache_sku_delete;
+DROP TABLE product_detail_revision;

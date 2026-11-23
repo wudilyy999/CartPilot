@@ -1,0 +1,23 @@
+# 本机配置、密钥、数据库和验收原件
+.env
+.env.*
+!.env.example
+**/.secrets/
+/deploy/compose/secrets/*
+!/deploy/compose/secrets/.gitkeep
+/eval/verification/
+/data/raw/
+.research/
+
+# Go、Web 与辅助工具的本机缓存
+node_modules/
+dist/
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.cache/
+*.tsbuildinfo
+.DS_Store
+.idea/
+.vscode/

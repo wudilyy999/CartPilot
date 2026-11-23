@@ -1,0 +1,1 @@
+DROP TABLE order_agent_checkout_receipt;

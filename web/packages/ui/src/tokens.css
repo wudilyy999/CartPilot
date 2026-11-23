@@ -1,0 +1,99 @@
+/* Voyacart 设计令牌：参照 Apple 官网的克制、留白与层次。三端共用色板，后台在此基础上提高密度。 */
+:root {
+  color-scheme: light;
+  --vc-font: "Inter Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  --vc-font-display: "Inter Variable", -apple-system, BlinkMacSystemFont, "SF Pro Display", "PingFang SC", sans-serif;
+
+  --vc-bg: #ffffff;
+  --vc-bg-subtle: #f5f5f7;
+  --vc-bg-elevated: #ffffff;
+  --vc-bg-inverse: #000000;
+  --vc-fill: rgba(0, 0, 0, 0.04);
+  --vc-fill-strong: rgba(0, 0, 0, 0.08);
+
+  --vc-text: #1d1d1f;
+  --vc-text-secondary: #6e6e73;
+  --vc-text-tertiary: #86868b;
+  --vc-text-inverse: #f5f5f7;
+
+  --vc-line: rgba(0, 0, 0, 0.08);
+  --vc-line-strong: rgba(0, 0, 0, 0.16);
+
+  --vc-accent: #0071e3;
+  --vc-accent-hover: #0077ed;
+  --vc-accent-text: #0066cc;
+  --vc-accent-soft: rgba(0, 113, 227, 0.08);
+
+  --vc-price: #1d1d1f;
+  --vc-deal: #bf4800;
+  --vc-success: #1d8a4e;
+  --vc-warning: #b25000;
+  --vc-danger: #d70015;
+  --vc-danger-soft: rgba(215, 0, 21, 0.07);
+
+  --vc-glass: rgba(251, 251, 253, 0.72);
+  --vc-glass-strong: rgba(255, 255, 255, 0.78);
+  --vc-glass-edge: rgba(255, 255, 255, 0.7);
+  --vc-glass-line: rgba(0, 0, 0, 0.07);
+  --vc-glass-blur: saturate(180%) blur(24px);
+  --vc-glass-shadow: 0 0 0 0.5px rgba(0, 0, 0, 0.06), 0 12px 40px rgba(0, 0, 0, 0.1);
+  --vc-stage: linear-gradient(180deg, #ffffff 0%, #f5f5f7 100%);
+  --vc-shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.04), 0 1px 1px rgba(0, 0, 0, 0.02);
+  --vc-shadow-md: 0 4px 24px rgba(0, 0, 0, 0.06);
+  --vc-shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.12);
+
+  --vc-radius-sm: 8px;
+  --vc-radius-md: 12px;
+  --vc-radius-lg: 18px;
+  --vc-radius-xl: 28px;
+  --vc-radius-pill: 980px;
+
+  --vc-ease: cubic-bezier(0.25, 0.1, 0.25, 1);
+  --vc-ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --vc-dur-fast: 160ms;
+  --vc-dur: 280ms;
+  --vc-dur-slow: 560ms;
+
+  --vc-content: 1024px;
+  --vc-content-wide: 1280px;
+  --vc-nav-h: 52px;
+}
+
+html.dark {
+  color-scheme: dark;
+  --vc-bg: #000000;
+  --vc-bg-subtle: #161617;
+  --vc-bg-elevated: #1d1d1f;
+  --vc-bg-inverse: #f5f5f7;
+  --vc-fill: rgba(255, 255, 255, 0.06);
+  --vc-fill-strong: rgba(255, 255, 255, 0.12);
+  --vc-text: #f5f5f7;
+  --vc-text-secondary: #a1a1a6;
+  --vc-text-tertiary: #86868b;
+  --vc-text-inverse: #1d1d1f;
+  --vc-line: rgba(255, 255, 255, 0.1);
+  --vc-line-strong: rgba(255, 255, 255, 0.2);
+  --vc-accent: #2997ff;
+  --vc-accent-hover: #47a6ff;
+  --vc-accent-text: #2997ff;
+  --vc-accent-soft: rgba(41, 151, 255, 0.14);
+  --vc-price: #f5f5f7;
+  --vc-deal: #ff8a3d;
+  --vc-success: #32d74b;
+  --vc-warning: #ff9f0a;
+  --vc-danger: #ff453a;
+  --vc-danger-soft: rgba(255, 69, 58, 0.14);
+  --vc-glass: rgba(22, 22, 23, 0.68);
+  --vc-glass-strong: rgba(36, 36, 38, 0.74);
+  --vc-glass-edge: rgba(255, 255, 255, 0.1);
+  --vc-glass-line: rgba(255, 255, 255, 0.1);
+  --vc-glass-shadow: 0 0 0 0.5px rgba(255, 255, 255, 0.08), 0 16px 48px rgba(0, 0, 0, 0.55);
+  --vc-stage: radial-gradient(120% 90% at 50% 35%, #fdfdfd 0%, #ebebef 100%);
+  --vc-shadow-md: 0 4px 24px rgba(0, 0, 0, 0.5);
+  --vc-shadow-lg: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+/* 玻璃质感只用于浮在内容之上的导航、工具栏与弹层；系统开启“降低透明度”时全部退回实色。 */
+@media (prefers-reduced-transparency: reduce) {
+  :root, html.dark { --vc-glass: var(--vc-bg-elevated); --vc-glass-strong: var(--vc-bg-elevated); --vc-glass-blur: none; }
+}
