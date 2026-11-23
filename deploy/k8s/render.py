@@ -3,7 +3,7 @@ import argparse
 import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import re
 import subprocess
 from urllib.parse import urlsplit
@@ -31,9 +31,17 @@ def resources(name, service, secrets):
     app = {"name": name, "image": service["image"], "args": command,
            "env": [{"name": k, "value": str(v).replace("$$", "$")} for k, v in sorted(env.items())]}
     if refs := service.get("secrets"):
-        items = [{"key": Path(secrets[r["source"]]["file"]).name, "path": r.get("target", r["source"])} for r in refs]
+        mount = PurePosixPath("/run/secrets")
+        items = []
+        for ref in refs:
+            source = ref["source"]
+            target = mount / ref.get("target", source)
+            path = target.relative_to(mount)
+            if not path.parts or ".." in path.parts:
+                raise ValueError(f"{name}: Secret {source} 的目标须为 {mount} 下的文件: {target}")
+            items.append({"key": Path(secrets[source]["file"]).name, "path": str(path)})
         pod["volumes"] = [{"name": "keys", "secret": {"secretName": "voyacart-platform", "items": items}}]
-        app["volumeMounts"] = [{"name": "keys", "mountPath": "/run/secrets", "readOnly": True}]
+        app["volumeMounts"] = [{"name": "keys", "mountPath": str(mount), "readOnly": True}]
     pod["containers"] = [app]
     template = {"metadata": {"labels": labels}, "spec": pod}
     meta = {"name": name, "labels": labels}
