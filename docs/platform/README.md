@@ -39,5 +39,5 @@
 ## 文档约束
 
 - 所有目标数值（QPS、延迟、容量）都是待压测验证的目标，不是已达成结果；实测结果写入 `eval/verification/` 后再引用。
-- 接口以本目录为准；实现阶段由此生成 OpenAPI 与 Thrift IDL，生成物与本文档冲突时以修订后的文档为准并同步更新。
+- 页面与接口章节同时保留设计目标。核实现行 HTTP 路由看 `gateways/`，RPC 合同看 `api/idl/`，数据结构看各服务迁移，默认依赖与启用项看 `deploy/compose/`。真实联调与效果结论须有对应验收记录。
 - 商品数据来自 Amazon ESCI（Apache-2.0，见 `third_party/esci-data/`），价格、库存、商家归属为合成数据，界面需标注。
