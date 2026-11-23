@@ -189,9 +189,8 @@ ORDER BY o.seq LIMIT ? FOR UPDATE OF o SKIP LOCKED`, d.Batch)
 
 func (d *Dispatcher) fail(ctx context.Context, r row, cause error) error {
 	msg := cause.Error()
-	if len(msg) > 512 {
-		msg = msg[:512]
-	}
+	// 按字节限长，再丢弃非法字节和末尾不完整的字符。
+	msg = strings.ToValidUTF8(msg[:min(len(msg), 512)], "")
 	_, err := d.db.ExecContext(ctx, `UPDATE outbox SET attempts=attempts+1, last_error=?,
 next_retry_at=UTC_TIMESTAMP(3) + INTERVAL ? MICROSECOND WHERE id=? AND status=0 AND next_retry_at=?`,
 		msg, d.backoff(r.attempts).Microseconds(), r.id, r.leaseUntil)

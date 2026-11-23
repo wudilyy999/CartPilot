@@ -171,3 +171,62 @@ func TestSessionLimitListAndRevoke(t *testing.T) {
 		t.Fatal("merchant side sees buyer sessions")
 	}
 }
+
+func TestSessionListSkipsExpiredHash(t *testing.T) {
+	rdb, prefix := testkit.Redis(t)
+	s := NewSessions(rdb, prefix, Buyer)
+	ctx := t.Context()
+	expired, _, err := s.Create(ctx, 9, "old", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, _, err := s.Create(ctx, 9, "", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := rdb.PExpire(ctx, s.hash(9, expired), 0).Err(); err != nil {
+		t.Fatal(err)
+	}
+	list, err := s.List(ctx, 9)
+	if err != nil || len(list) != 1 || list[0].ID != live {
+		t.Fatalf("list = %+v, %v", list, err)
+	}
+}
+
+func TestSessionListRejectsCorruptFields(t *testing.T) {
+	for _, tc := range []struct {
+		name, field string
+		remove      []string
+		value       string
+	}{
+		{name: "invalid creation", field: "created_at", value: "invalid"},
+		{name: "overflow activity", field: "active_at", value: "9223372036854775808"},
+		{name: "only refresh remains", field: "device", remove: []string{"device", "ip", "created_at", "active_at"}},
+		{name: "missing device", field: "device", remove: []string{"device"}},
+		{name: "missing IP", field: "ip", remove: []string{"ip"}},
+		{name: "missing creation", field: "created_at", remove: []string{"created_at"}},
+		{name: "missing activity", field: "active_at", remove: []string{"active_at"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			rdb, prefix := testkit.Redis(t)
+			s := NewSessions(rdb, prefix, Buyer)
+			ctx := t.Context()
+			sid, _, err := s.Create(ctx, 9, "web", "")
+			if err != nil {
+				t.Fatal(err)
+			}
+			key := s.hash(9, sid)
+			if len(tc.remove) > 0 {
+				err = rdb.HDel(ctx, key, tc.remove...).Err()
+			} else {
+				err = rdb.HSet(ctx, key, tc.field, tc.value).Err()
+			}
+			if err != nil {
+				t.Fatal(err)
+			}
+			if list, err := s.List(ctx, 9); err == nil || !strings.Contains(err.Error(), tc.field) {
+				t.Fatalf("list = %+v, want error naming %s, got %v", list, tc.field, err)
+			}
+		})
+	}
+}

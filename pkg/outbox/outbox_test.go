@@ -8,6 +8,7 @@ import (
 	"io"
 	"log/slog"
 	"strconv"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -386,5 +387,36 @@ func TestEventEnvelopeUsesTextParameter(t *testing.T) {
 	var e mq.Envelope
 	if err := json.Unmarshal([]byte(sink.payload), &e); err != nil || e.EventType != "order.created" || string(e.Data) != `{"title":"商品🧳"}` {
 		t.Fatalf("消息内容 %s, %v", sink.payload, err)
+	}
+}
+
+func TestFailedSendStoresUTF8Within512Bytes(t *testing.T) {
+	db, w := setup(t)
+	ctx := t.Context()
+	prefix := strings.Repeat("a", 509)
+	for _, tc := range []struct{ name, message, want string }{
+		{"exact boundary", prefix + "错", prefix + "错"},
+		{"whole character at limit", prefix + "错!", prefix + "错"},
+		{"partial character", prefix + "🧳", prefix},
+		{"ASCII overflow", strings.Repeat("a", 513), strings.Repeat("a", 512)},
+		{"invalid bytes", "x\xffy", "xy"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			id := add(t, db, w, Event{Topic: "t", Type: "x"})
+			pub := &recorder{fail: func(mq.Message) error { return errors.New(tc.message) }}
+			d := NewDispatcher(db, pub, quiet())
+			d.backoff = func(int) time.Duration { return time.Hour }
+			if n, err := d.DispatchOnce(ctx); err != nil || n != 1 {
+				t.Fatalf("dispatch = %d, %v", n, err)
+			}
+			var attempts int
+			var msg string
+			if err := db.QueryRowContext(ctx, "SELECT attempts, last_error FROM outbox WHERE id=?", id).Scan(&attempts, &msg); err != nil {
+				t.Fatal(err)
+			}
+			if attempts != 1 || msg != tc.want {
+				t.Fatalf("attempts=%d last_error=%q, want 1 and %q", attempts, msg, tc.want)
+			}
+		})
 	}
 }

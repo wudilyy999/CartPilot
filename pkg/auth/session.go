@@ -170,16 +170,27 @@ func (s *Sessions) List(ctx context.Context, uid int64) ([]Session, error) {
 	}
 	out := make([]Session, 0, len(sids))
 	for _, sid := range sids {
-		v, err := s.rdb.HMGet(ctx, s.hash(uid, sid), "device", "ip", "created_at", "active_at").Result()
+		fields, err := s.rdb.HGetAll(ctx, s.hash(uid, sid)).Result()
 		if err != nil {
 			return nil, fmt.Errorf("auth: 读取会话: %w", err)
 		}
-		if v[0] == nil {
+		if len(fields) == 0 {
 			continue // 索引里残留的已过期会话
 		}
-		created, _ := strconv.ParseInt(v[2].(string), 10, 64)
-		active, _ := strconv.ParseInt(v[3].(string), 10, 64)
-		out = append(out, Session{ID: sid, Device: v[0].(string), IP: v[1].(string), Created: time.UnixMilli(created).UTC(), Active: time.UnixMilli(active).UTC()})
+		for _, field := range []string{"device", "ip", "created_at", "active_at"} {
+			if _, ok := fields[field]; !ok {
+				return nil, fmt.Errorf("auth: 会话 %s 缺少字段 %s", sid, field)
+			}
+		}
+		created, err := strconv.ParseInt(fields["created_at"], 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("auth: 会话 %s 的 created_at 无效: %w", sid, err)
+		}
+		active, err := strconv.ParseInt(fields["active_at"], 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("auth: 会话 %s 的 active_at 无效: %w", sid, err)
+		}
+		out = append(out, Session{ID: sid, Device: fields["device"], IP: fields["ip"], Created: time.UnixMilli(created).UTC(), Active: time.UnixMilli(active).UTC()})
 	}
 	return out, nil
 }
