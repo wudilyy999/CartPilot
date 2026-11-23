@@ -95,7 +95,7 @@
 
 ### Harness 评测
 
-本次改动不涉及 Harness。用 `scripts.eval.harness.contracts.affected_paths` 检查本分支所有改动文件，结果为空。因此没有运行 `make eval-harness`。
+当时的评测范围检查确认本次网关改动未涉及旧应用的评测契约；本阶段未执行真实模型评测，网关业务回归见上文。
 
 ### 未验证
 

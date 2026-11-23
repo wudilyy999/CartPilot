@@ -30,6 +30,6 @@ PATH="$HOME/go/bin:$PATH" GOCACHE=/tmp/voyacart-gocache "$HOME/go/bin/kitex" -mo
 
 ## Harness 基线、后测与缺口
 
-新增草稿的结构化生成说明和输出预算。修改前固定原提交源码、模型配置和数据集，在排除环境文件的临时源码副本运行 `make eval-harness`。基线与最终后测均使用同一套件、相同网关配置指纹和 `qwen3-max` 评测配置。两次确定性契约各通过 1598 项。初次后测有两个共享熔断租约并发断言失败，原始报告已保留；相同源码单独复测通过。Go 功能源码及测试的独立版本指纹也已保存。[基线报告](../../../eval/verification/2026-11-20-merchant-draft/baseline/report.html) [初次后测](../../../eval/verification/2026-11-20-merchant-draft/candidate-timing/report.html) [最终后测](../../../eval/verification/2026-11-20-merchant-draft/candidate/report.html) [源码版本](../../../eval/verification/2026-11-20-merchant-draft/source-versions.json)
+新增草稿的结构化生成说明和输出预算。修改前固定原提交源码、模型配置和数据集，在排除环境文件的临时源码副本运行当时的兼容性评测套件。基线与最终后测均使用同一套件、相同网关配置指纹和 `qwen3-max` 评测配置。两次确定性契约各通过 1598 项。初次后测有两个共享熔断租约并发断言失败，原始报告已保留；相同源码单独复测通过。Go 功能源码及测试的独立版本指纹也已保存。[基线报告](../../../eval/verification/2026-11-20-merchant-draft/baseline/report.html) [初次后测](../../../eval/verification/2026-11-20-merchant-draft/candidate-timing/report.html) [最终后测](../../../eval/verification/2026-11-20-merchant-draft/candidate/report.html) [源码版本](../../../eval/verification/2026-11-20-merchant-draft/source-versions.json)
 
 进程没有已授权的真实模型凭据，两次供应商请求账本均为零；完整冒烟与 verify 均未通过，compare 拒绝比较未完成的运行。实际供应商可用性、生成内容质量、生产耗时、真实 token 消耗和运营效果均未验收。实际部署使用该环境原有的 `merchant_chat` 配置。[后测命令输出](../../../eval/verification/2026-11-20-merchant-draft/candidate-recheck.log) [证据检查](../../../eval/verification/2026-11-20-merchant-draft/verify-candidate.log) [跨版本比较](../../../eval/verification/2026-11-20-merchant-draft/compare.log)

@@ -28,5 +28,5 @@ class SecretScanTest(unittest.TestCase):
                 capture_output=True, text=True,
             )
             self.assertEqual(result.returncode, 1)
-            self.assertIn("github_token", result.stdout)
+            self.assertIn("synthetic.txt:1: github_token", result.stdout)
             self.assertNotIn(value, result.stdout + result.stderr)

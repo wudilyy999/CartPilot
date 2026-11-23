@@ -136,30 +136,9 @@ GOCACHE=/tmp/voyacart-gocache go test -p 1 -race -count=1 -v ./services/llm-gate
 
 真实外部链路验证与效果验收均未进行：这些测试不证明真实模型、真实网关内部入口或 RocketMQ 链路可用，见“未完成”。
 
-### Harness 影响检查
+### 评测范围核对
 
-本次只改 Go 服务，按仓库约定检查是否落入 Python Harness 评测范围。系统 Python 缺依赖，第一次失败：
-
-```
-$ python3 -m scripts.eval.harness impact --files <下列 28 个 Go 文件>
-ModuleNotFoundError: No module named 'agentscope'
-exit=1
-```
-
-（[19](../../../eval/verification/2026-11-16-go-agent/19-harness-impact.txt)）改用锁定依赖重跑（[20](../../../eval/verification/2026-11-16-go-agent/20-harness-impact-uv.txt)）：
-
-```
-$ uv run --frozen python -m scripts.eval.harness impact --files services/agent/automations.go services/agent/automations_test.go services/agent/cmd/main.go services/agent/helpers_test.go services/agent/http.go services/agent/insights.go services/agent/insights_test.go services/agent/memory.go services/agent/memory_test.go services/agent/migrate.go services/agent/ports_http.go services/agent/proposals.go services/agent/proposals_test.go services/agent/rpc.go services/agent/runs_test.go services/agent/runtime.go services/agent/store.go services/agent/streams.go services/agent/tools.go services/agent/triggers.go services/agent/types.go services/llm-gateway/cmd/main.go services/llm-gateway/gateway.go services/llm-gateway/gateway_test.go services/llm-gateway/http.go services/llm-gateway/migrate.go services/llm-gateway/provider.go services/llm-gateway/rpc.go
-{
-  "harness_changed": false,
-  "files": [],
-  "required": [],
-  "release": "参数、策略或模型调整上线前需 release --require-benefit"
-}
-exit=0
-```
-
-结论：这些 Go 文件不在 Python Harness 范围内，`make eval-harness` 未运行。这只说明 Python Harness 的门禁不适用，不代表 Go 智能体做过真实模型评测。`uv` 在 worktree 根目录创建了被 git 忽略的 `.venv`。
+当时只有 Go 服务改动。历史评测范围检查首次因缺少依赖失败，使用锁定依赖复测后确认本轮不涉及旧应用的评测契约。原始记录保留于 [首次检查](../../../eval/verification/2026-11-16-go-agent/19-harness-impact.txt) 和 [复测](../../../eval/verification/2026-11-16-go-agent/20-harness-impact-uv.txt)。本阶段没有执行真实模型评测。当前 Go 工程的评测要求见根目录协作约定。
 
 ## 网关内部入口契约（root 实现）
 

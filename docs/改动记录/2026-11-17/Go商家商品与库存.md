@@ -347,7 +347,7 @@
 
 - 代码版本 `58fa161`：`go build ./...` 通过，三个服务的 `go vet` 通过，`go test -race -p 1 ./services/product/... ./services/merchant/... ./services/inventory/...` 全部通过：[final-build-vet-test.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/final-build-vet-test.txt)。
 - 文档提交另外修改了 `api/idl/product.thrift` 的两处注释，把“在售商品”改为“已审核商品（在售、在库、被下架）”。重新生成的 Kitex 代码没有变化，`go build ./...` 通过，没有重跑测试：[doc-idl-comment-build.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/doc-idl-comment-build.txt)。
-- Harness 影响检查：本轮改动的文件不涉及 Harness（`harness_changed: false`），不需要运行 `make eval-harness`：[harness-impact.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/harness-impact.txt)。
+- Harness 影响检查：本轮改动的文件不涉及 Harness（`harness_changed: false`），当时未运行该历史评测套件：[harness-impact.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/harness-impact.txt)。
 - 证据文件的内容指纹：[内容指纹-SHA256.txt](../../../eval/verification/2026-11-17-go-merchant-fix1/内容指纹-SHA256.txt)。
 - 真实 RocketMQ 投递、跨进程 Kitex 调用和网关联调都没有验证。
 
@@ -599,7 +599,7 @@
   - merchant、product、settlement、inventory 的 `go vet` 通过。
   - 四个包逐个运行 `go test -race -p 1 -count=1 -v`，全部通过：merchant 26 个、product 24 个、settlement 19 个、inventory 19 个顶层测试。
   - 原始输出：[final-build-vet-test.txt](../../../eval/verification/2026-11-17-go-merchant-rr/final-build-vet-test.txt)。
-- **Harness 影响检查**：改动文件不涉及 Harness（`harness_changed: false`），不需要运行 `make eval-harness`：[harness-impact.txt](../../../eval/verification/2026-11-17-go-merchant-rr/harness-impact.txt)。
+- **Harness 影响检查**：改动文件不涉及 Harness（`harness_changed: false`），当时未运行该历史评测套件：[harness-impact.txt](../../../eval/verification/2026-11-17-go-merchant-rr/harness-impact.txt)。
   - 第一次用系统 Python 运行时，缺少 `agentscope` 模块，没有得到结果。原始输出保留在 [harness-impact-v1-system-python.txt](../../../eval/verification/2026-11-17-go-merchant-rr/harness-impact-v1-system-python.txt)。
   - 之后改用主仓库已安装依赖的虚拟环境解释器，在本 worktree 中重跑。
 - **证据指纹**：证据文件的内容指纹见 [内容指纹-SHA256.txt](../../../eval/verification/2026-11-17-go-merchant-rr/内容指纹-SHA256.txt)，逐个文件计算，不含该清单自身。证据目录被 git 忽略，只保存在本机。
