@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -48,11 +49,13 @@ func New(db *sql.DB, rdb redis.Cmdable, prefix string, ids *idgen.Generator) *Se
 
 func (s *Service) key(parts ...string) string { return s.prefix + strings.Join(parts, "") }
 
+var uploadedImageURL = regexp.MustCompile(`^/api/merchant/v1/uploads/objects/[1-9][0-9]{0,18}-[0-9a-f]{32}$`)
+
 func imageURL(key string) string {
 	if key == "" {
 		return ""
 	}
-	if strings.HasPrefix(key, "http://") || strings.HasPrefix(key, "https://") {
+	if strings.HasPrefix(key, "http://") || strings.HasPrefix(key, "https://") || uploadedImageURL.MatchString(key) {
 		return key
 	}
 	return "https://cdn.voyacart.local/" + key

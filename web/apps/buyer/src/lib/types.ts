@@ -47,7 +47,7 @@ export interface CategoryNode extends Category {
 
 export type ProductView = ProductDetail & { restock_alerts: string[] }
 export type ReviewPage = CursorPage<Review> & { summary: ReviewSummary }
-export type ShopView = Shop & { coupons: CouponTemplate[] }
+export type ShopView = Shop & { logo?: string; coupons: CouponTemplate[] }
 
 export interface CompareResult {
   products: ProductCard[]

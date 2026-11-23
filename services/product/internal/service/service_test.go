@@ -217,3 +217,27 @@ func TestCompareAndShop(t *testing.T) {
 }
 
 func strPtr(v string) *string { return &v }
+
+func TestImageURL(t *testing.T) {
+	const prefix = "/api/merchant/v1/uploads/objects/"
+	const hex = "0123456789abcdef0123456789abcdef"
+	const cdn = "https://cdn.voyacart.local/"
+	for _, tc := range []struct{ key, want string }{
+		{"", ""},
+		{"http://old/image", "http://old/image"},
+		{"https://old/image", "https://old/image"},
+		{"placeholder/mug", cdn + "placeholder/mug"},
+		{prefix + "123-" + hex, prefix + "123-" + hex},
+	} {
+		if got := imageURL(tc.key); got != tc.want {
+			t.Errorf("imageURL(%q) = %q, want %q", tc.key, got, tc.want)
+		}
+	}
+	for _, key := range []string{"/other", prefix + "0-" + hex, prefix + "01-" + hex,
+		prefix + "1-" + hex[:31], prefix + "1-A" + hex[1:], prefix + "1-" + hex + "/extra",
+		prefix + "1-" + hex + "?size=10"} {
+		if got := imageURL(key); got != cdn+key {
+			t.Errorf("非规范路径 %q 解析为 %q", key, got)
+		}
+	}
+}

@@ -25,6 +25,7 @@ import (
 	"github.com/Zesadv7/voyacart-agent/api/gen/llm/llmservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/logistics/logisticsservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/marketing/marketingservice"
+	"github.com/Zesadv7/voyacart-agent/api/gen/merchant/merchantservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/notify/notifyservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/order/orderservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/payment/paymentservice"
@@ -143,6 +144,7 @@ func main() {
 	if searchAddr != "" {
 		app.searchIndex = searchservice.MustNewClient("search", rpc.ClientOptions(searchAddr, 1800*time.Millisecond)...)
 	}
+	app.merchants = merchantservice.MustNewClient("merchant", downstream(env.String("MERCHANT_SERVICE_ADDR", "127.0.0.1:8889"))...)
 	app.carts = cartservice.MustNewClient("cart", downstream(env.String("CART_SERVICE_ADDR", "127.0.0.1:8895"))...)
 	app.stocks = inventoryservice.MustNewClient("inventory", downstream(env.String("INVENTORY_SERVICE_ADDR", "127.0.0.1:8891"))...)
 	app.notices = notifyservice.MustNewClient("notify", downstream(env.String("NOTIFY_SERVICE_ADDR", "127.0.0.1:8896"))...)

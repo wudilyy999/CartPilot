@@ -12,6 +12,7 @@ import (
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/redis/go-redis/v9"
 
+	"github.com/Zesadv7/voyacart-agent/api/gen/merchant"
 	"github.com/Zesadv7/voyacart-agent/api/gen/product"
 	"github.com/Zesadv7/voyacart-agent/api/gen/search"
 	"github.com/Zesadv7/voyacart-agent/pkg/errs"
@@ -215,6 +216,7 @@ func toReview(r *product.Review) reviewView {
 
 type shopView struct {
 	shopBriefView
+	Logo         string               `json:"logo,omitempty"`
 	Intro        string               `json:"intro"`
 	ProductCount int32                `json:"product_count"`
 	OpenedAt     string               `json:"opened_at"`
@@ -717,11 +719,15 @@ func (a *appState) getShop(ctx context.Context, c *app.RequestContext) {
 			return
 		}
 	}
+	shop, logoErr := a.merchants.GetShop(ctx, &merchant.ByIdReq{Id: id})
 	coupons, err := a.shopCoupons(ctx, uid, id, 0, true)
 	view := shopView{
 		shopBriefView: toShopBrief(&product.ShopBrief{Id: sh.GetId(), Name: sh.GetName(), Wordmark: sh.GetWordmark(), Rating: sh.GetRating(), Followers: sh.GetFollowers()}),
 		Intro:         sh.GetIntro(), ProductCount: sh.GetProductCount(), OpenedAt: sh.GetOpenedAt(), Followed: followed, Coupons: coupons,
-		Degraded: a.degraded(ctx, map[string]error{"coupons": err}),
+		Degraded: a.degraded(ctx, map[string]error{"coupons": err, "logo": logoErr}),
+	}
+	if logoErr == nil {
+		view.Logo = shop.GetLogoKey()
 	}
 	if view.Coupons == nil {
 		view.Coupons = []couponTemplateView{}

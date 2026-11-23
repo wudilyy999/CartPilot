@@ -150,6 +150,7 @@ func newPromoHarness(t *testing.T) *promoHarness {
 	promos := &mockPromos{available: promoTemplates()}
 	users := &mockUsers{}
 	h.state.promos, h.state.users = promos, users
+	h.state.merchants = &shopLogoMerchant{}
 	return &promoHarness{cartHarness: h, promos: promos, orders: orders, users: users}
 }
 

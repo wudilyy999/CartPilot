@@ -12,6 +12,8 @@ import (
 	"github.com/cloudwego/hertz/pkg/common/ut"
 	callopt "github.com/cloudwego/kitex/client/callopt"
 
+	"github.com/Zesadv7/voyacart-agent/api/gen/merchant"
+	"github.com/Zesadv7/voyacart-agent/api/gen/merchant/merchantservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/product"
 	"github.com/Zesadv7/voyacart-agent/api/gen/shopstats"
 	"github.com/Zesadv7/voyacart-agent/pkg/errs"
@@ -168,6 +170,7 @@ func newCatalogTest(t *testing.T) (*server.Hertz, *mockProducts) {
 	products := &mockProducts{}
 	a := newApp(observe.NewLogger(io.Discard, "test", slog.LevelError), rdb, prefix, verifier, &mockUsers{}, products)
 	a.promos = &mockPromos{}
+	a.merchants = &shopLogoMerchant{}
 	return newTestApp(a), products
 }
 
@@ -406,5 +409,52 @@ func TestPublicCatalogRoutesNoAuth(t *testing.T) {
 		if w.Code != 200 {
 			t.Fatalf("%s status = %d, body = %s", path, w.Code, w.Body.String())
 		}
+	}
+}
+
+type shopLogoMerchant struct {
+	merchantservice.Client
+	logo *string
+	err  error
+}
+
+func (m *shopLogoMerchant) GetShop(_ context.Context, req *merchant.ByIdReq, _ ...callopt.Option) (*merchant.Shop, error) {
+	if req.Id != 3 {
+		return nil, errs.NotFound
+	}
+	return &merchant.Shop{Id: req.Id, LogoKey: m.logo}, m.err
+}
+
+func TestBuyerShopLogo(t *testing.T) {
+	const image = "/api/merchant/v1/uploads/objects/3-0123456789abcdef0123456789abcdef"
+	for _, tc := range []struct {
+		name string
+		logo *string
+		err  error
+	}{
+		{"uploaded", optional(image), nil},
+		{"wordmark", nil, nil},
+		{"merchant unavailable", nil, errs.NotFound},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := &appState{log: slog.Default(), products: &mockProducts{}, promos: &mockPromos{}, merchants: &shopLogoMerchant{logo: tc.logo, err: tc.err}}
+			hz := newTestApp(a)
+			w := ut.PerformRequest(hz.Engine, "GET", routePrefix+"/shops/3", nil)
+			view := decodeMap(t, w.Body.Bytes())
+			if w.Code != 200 || view["wordmark"] != "F" {
+				t.Fatalf("店铺响应 %d %s", w.Code, w.Body.String())
+			}
+			if tc.logo != nil && view["logo"] != image || tc.logo == nil && view["logo"] != nil {
+				t.Fatalf("logo = %v", view["logo"])
+			}
+			if tc.err != nil {
+				degraded := view["degraded"].([]any)
+				if len(degraded) != 1 || degraded[0] != "logo" {
+					t.Fatalf("degraded = %v", degraded)
+				}
+			} else if view["degraded"] != nil {
+				t.Fatalf("degraded = %v", view["degraded"])
+			}
+		})
 	}
 }

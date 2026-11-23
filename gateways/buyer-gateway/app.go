@@ -25,6 +25,7 @@ import (
 	"github.com/Zesadv7/voyacart-agent/api/gen/inventory/inventoryservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/logistics/logisticsservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/marketing/marketingservice"
+	"github.com/Zesadv7/voyacart-agent/api/gen/merchant/merchantservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/notify/notifyservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/order/orderservice"
 	"github.com/Zesadv7/voyacart-agent/api/gen/payment/paymentservice"
@@ -45,6 +46,7 @@ type appState struct {
 	log         *slog.Logger
 	users       userservice.Client
 	products    productservice.Client
+	merchants   merchantservice.Client
 	searchIndex searchservice.Client
 	carts       cartservice.Client
 	stocks      inventoryservice.Client

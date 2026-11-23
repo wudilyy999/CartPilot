@@ -66,9 +66,11 @@ function ShopHero({ shop }: { shop: ShopView }) {
   })
   return (
     <header className="b-shop-hero">
-      <span className="b-shop-hero__mark" aria-hidden>
-        {shop.wordmark}
-      </span>
+      {shop.logo ? (
+        <img className="b-shop-hero__logo" src={shop.logo} alt="" />
+      ) : (
+        <span className="b-shop-hero__mark" aria-hidden>{shop.wordmark}</span>
+      )}
       <h1 className="b-page-title">{shop.name}</h1>
       <p className="b-page-sub">{shop.intro}</p>
       <p className="b-shop-hero__stats vc-num">
