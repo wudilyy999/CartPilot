@@ -234,6 +234,14 @@ func (g *gateway) writeProduct(ctx context.Context, c *app.RequestContext) (prod
 	if err := c.BindJSON(&in); err != nil {
 		return work, errs.Invalid("请求体格式不正确")
 	}
+	if len(in.Images) > 9 {
+		return work, errs.InvalidField("images", "商品最多 9 张图片")
+	}
+	for _, image := range in.Images {
+		if err := g.checkImage(ctx, who.shop, image); err != nil {
+			return work, err
+		}
+	}
 	category, err := parseID("category_id", in.Category)
 	if err != nil {
 		return work, err

@@ -15,6 +15,8 @@ import (
 	"github.com/cloudwego/hertz/pkg/app/server"
 	"github.com/cloudwego/kitex/client"
 	"github.com/cloudwego/kitex/transport"
+	"github.com/minio/minio-go/v7"
+	"github.com/minio/minio-go/v7/pkg/credentials"
 	"github.com/redis/go-redis/v9"
 
 	"github.com/Zesadv7/voyacart-agent/api/gen/aftersale/aftersaleservice"
@@ -75,6 +77,15 @@ func run(log *slog.Logger, env *config.Env) error {
 	kid := env.String("MERCHANT_JWT_KID", "merchant-k1")
 	privatePEM, publicPEM := env.Secret("MERCHANT_JWT_PRIVATE"), env.Secret("MERCHANT_JWT_PUBLIC")
 	keyHex, macHex := env.Secret("MERCHANT_GATEWAY_PII_KEY"), env.Secret("MERCHANT_GATEWAY_PII_MAC_KEY")
+	imageBucket := env.String("IMAGE_BUCKET", "voyacart-images")
+	imageStore, err := minio.New(env.String("OBJECTSTORE_ENDPOINT", "objectstore:9000"), &minio.Options{
+		Creds:  credentials.NewStaticV4(env.String("OBJECTSTORE_ACCESS_KEY", "voyacart"), string(env.Secret("OBJECTSTORE_SECRET_KEY")), ""),
+		Secure: env.Bool("OBJECTSTORE_TLS", false), Region: "us-east-1",
+		BucketLookup: minio.BucketLookupPath,
+	})
+	if err != nil {
+		return fmt.Errorf("对象存储配置: %w", err)
+	}
 	if err := env.Err(); err != nil {
 		return err
 	}
@@ -130,7 +141,7 @@ func run(log *slog.Logger, env *config.Env) error {
 	if err != nil {
 		return err
 	}
-	g := &gateway{statsKey: statsKey, merchantProductKey: merchantProductKey,
+	g := &gateway{media: imageStore, imageBucket: imageBucket, statsKey: statsKey, merchantProductKey: merchantProductKey,
 		agent:         agentservice.MustNewClient("agent", downstream(env.String("AGENT_SERVICE_ADDR", "127.0.0.1:9015"))...),
 		agentModel:    env.String("AGENT_MODEL_LABEL", ""),
 		agentWriteKey: agentWriteKey, agentEffectsKey: effectsKey,

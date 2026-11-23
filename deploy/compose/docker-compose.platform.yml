@@ -442,6 +442,9 @@ services:
       VC_HTTP_ADDR: "0.0.0.0:8080"
       VC_MERCHANT_JWT_PRIVATE_FILE: /run/secrets/merchant_jwt_private
       VC_MERCHANT_JWT_PUBLIC_FILE: /run/secrets/merchant_jwt_public
+      VC_OBJECTSTORE_ENDPOINT: objectstore:9000
+      VC_OBJECTSTORE_ACCESS_KEY: voyacart
+      VC_OBJECTSTORE_SECRET_KEY_FILE: /run/secrets/objectstore_secret_key
       VC_MERCHANT_GATEWAY_PII_KEY_FILE: /run/secrets/pii_key
       VC_MERCHANT_GATEWAY_PII_MAC_KEY_FILE: /run/secrets/pii_mac_key
       VC_AGENT_SERVICE_ADDR: agent:9015
@@ -452,8 +455,9 @@ services:
       VC_AGENT_MERCHANT_EFFECTS_RPC_KEY_FILE: /run/secrets/agent_merchant_effects_rpc_key
       VC_MERCHANT_PRODUCT_RPC_KEY_FILE: /run/secrets/merchant_product_rpc_key
       VC_SHOP_STATS_RPC_KEY_FILE: /run/secrets/shop_stats_rpc_key
-    secrets: [shop_stats_rpc_key, merchant_product_rpc_key, agent_merchant_write_key, agent_merchant_effects_rpc_key, shop_marketing_rpc_key, merchant_jwt_private, merchant_jwt_public, pii_key, pii_mac_key, agent_internal_key]
+    secrets: [objectstore_secret_key, shop_stats_rpc_key, merchant_product_rpc_key, agent_merchant_write_key, agent_merchant_effects_rpc_key, shop_marketing_rpc_key, merchant_jwt_private, merchant_jwt_public, pii_key, pii_mac_key, agent_internal_key]
     depends_on:
+      objectstore: { condition: service_started }
       redis-core: { condition: service_healthy }
       merchant: { condition: service_healthy }
       product: { condition: service_healthy }
@@ -503,6 +507,7 @@ services:
     ports:
       - "127.0.0.1:${VC_BUYER_WEB_PORT:-18080}:8080"
     depends_on:
+      merchant-gateway: { condition: service_started }
       buyer-gateway: { condition: service_healthy }
       paymock: { condition: service_healthy }
 
@@ -534,6 +539,7 @@ services:
     ports:
       - "127.0.0.1:${VC_ADMIN_WEB_PORT:-18082}:8080"
     depends_on:
+      merchant-gateway: { condition: service_started }
       admin-gateway: { condition: service_healthy }
 
 secrets:

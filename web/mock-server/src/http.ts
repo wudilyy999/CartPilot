@@ -1,4 +1,5 @@
-import type { Context, MiddlewareHandler } from 'hono'
+import { createHash } from 'node:crypto'
+import type { Context, MiddlewareHandler, Next } from 'hono'
 import type { ApiErrorBody } from '@voyacart/contracts'
 
 /** 业务错误：路由抛出后由统一处理器转换为接口约定的错误体。 */
@@ -34,23 +35,47 @@ export const latency: MiddlewareHandler = async (_c, next) => {
  * 网关幂等第一层（docs/platform/03 §5）：同主体同键同指纹返回缓存结果，不同指纹返回 409。
  * 5xx 与未处理异常不缓存，允许用同一键重试。
  */
-const idempotency = new Map<string, { fingerprint: string; status: number; body: unknown } | 'processing'>()
+const idempotency = new Map<string, { fingerprint: string; status: number; body: unknown } | { fingerprint: string; processing: true }>()
 
 export const idempotent: MiddlewareHandler = async (c, next) => {
   if (c.req.method === 'GET') return next()
-  const key = c.req.header('Idempotency-Key')
-  if (!key) throw new Fail(400, 'INVALID_ARGUMENT', '缺少 Idempotency-Key 请求头')
+  // 上传先校验当前店铺权限，再按员工与店铺重放。
+  if (/^\/api\/merchant\/v1\/uploads\/(?:presign|content\/[^/]+)$/.test(c.req.path)) return next()
   const subject = c.req.header('Authorization') ?? 'anonymous'
   const body = await c.req.raw.clone().text()
-  const fingerprint = `${c.req.method} ${c.req.path} ${body}`
+  return replay(c, next, subject, `${c.req.method} ${c.req.path} ${body}`)
+}
+
+export async function imageIdempotency(c: Context, next: Next, subject: string) {
+  const key = c.req.header('Idempotency-Key') ?? ''
+  if (!/^[a-zA-Z0-9_-]{1,64}$/.test(key)) throw new Fail(400, 'INVALID_ARGUMENT', '缺少有效的 Idempotency-Key 请求头')
+  const request = c.req.raw.clone()
+  let content: string
+  if (c.req.method === 'PUT') {
+    content = (c.req.header('Content-Type') ?? '') + ' ' + createHash('sha256').update(Buffer.from(await request.arrayBuffer())).digest('hex')
+  } else {
+    let input
+    try { input = await request.json() } catch (error) {
+      if (error instanceof SyntaxError) throw new Fail(400, 'INVALID_ARGUMENT', '请求体不是合法的 JSON')
+      throw error
+    }
+    content = JSON.stringify(input, (_key, value) =>
+      value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => a.localeCompare(b))) : value)
+  }
+  return replay(c, next, subject, `${c.req.method} ${c.req.path} ${content}`, true)
+}
+
+async function replay(c: Context, next: Next, subject: string, fingerprint: string, image = false) {
+  const key = c.req.header('Idempotency-Key')
+  if (!key) throw new Fail(400, 'INVALID_ARGUMENT', '缺少 Idempotency-Key 请求头')
   const slot = `${subject}:${key}`
   const existing = idempotency.get(slot)
-  if (existing === 'processing') throw new Fail(409, 'IDEMPOTENCY_IN_PROGRESS', '同一请求仍在处理中', undefined, true)
   if (existing) {
-    if (existing.fingerprint !== fingerprint) throw new Fail(409, 'IDEMPOTENCY_KEY_REUSED', '同一请求号对应了不同的内容')
+    if (existing.fingerprint !== fingerprint && (image || !('processing' in existing))) throw new Fail(409, 'IDEMPOTENCY_KEY_REUSED', '同一请求号对应了不同的内容')
+    if ('processing' in existing) throw new Fail(409, 'IDEMPOTENCY_IN_PROGRESS', '同一请求仍在处理中', undefined, true)
     return existing.status === 204 ? c.body(null, 204) : c.json(existing.body as object, existing.status as 200)
   }
-  idempotency.set(slot, 'processing')
+  idempotency.set(slot, { fingerprint, processing: true })
   try {
     await next()
   } catch (error) {
@@ -61,6 +86,7 @@ export const idempotent: MiddlewareHandler = async (c, next) => {
     idempotency.delete(slot)
     return
   }
+  if (image) setTimeout(() => idempotency.delete(slot), 86_400_000).unref()
   const cloned = c.res.clone()
   idempotency.set(slot, { fingerprint, status: cloned.status, body: cloned.status === 204 ? null : await cloned.json() })
 }

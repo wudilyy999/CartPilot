@@ -10,6 +10,12 @@ server {
         try_files $uri $uri/ /index.html;
     }
 
+    location ^~ /api/merchant/v1/uploads/objects/ {
+        limit_except GET { deny all; }
+        proxy_pass_request_headers off;
+        proxy_pass http://merchant-gateway:8080;
+    }
+
     location /api/ {
         access_log /dev/stdout vc_api_redacted;
         client_max_body_size 6m;

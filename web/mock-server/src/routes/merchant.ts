@@ -1,3 +1,4 @@
+import { posix } from 'node:path'
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
@@ -21,7 +22,7 @@ import type {
   StockLedgerEntry,
 } from '@voyacart/contracts'
 import { issueToken, requireAuth } from '../auth'
-import { Fail, body, cursorPage, paginate, pageParams } from '../http'
+import { Fail, body, cursorPage, imageIdempotency, paginate, pageParams } from '../http'
 import { agentState, automations } from '../store/agent'
 import { categories, product, products, shop, shops, sku, specLabel, type ProductRow, type SkuRow } from '../store/catalog'
 import {
@@ -88,7 +89,7 @@ import { agentRoutes } from './agent'
 import { aftersaleInsight, overdueRisk, restockInsight, shipDeadline, shipInsight, slowInsight } from '../store/merchant-insight'
 
 /** 商家网关 /api/merchant/v1（docs/platform/05）。员工身份来自令牌，店铺与角色来自“选择店铺”后的会话。 */
-export const merchantRoutes = new Hono()
+export const merchantRoutes = new Hono<{ Variables: { uploadOwner: { staffId: string; shopId: string } } }>()
 
 const yuan = (cents: number) => `¥${(cents / 100).toLocaleString('zh-CN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 const text = (value: unknown, field: string, max = 200) => {
@@ -284,25 +285,38 @@ merchantRoutes.get('/onboarding/licenses/:key', (c) => {
   return c.json({ content_type: row.content_type, base64: row.base64 })
 })
 
-merchantRoutes.post('/uploads/presign', async (c) => {
-  const staff = staffOf(c)
-  const input = await body<{ content_type?: string; size?: number }>(c)
-  if (!input.content_type || !IMAGE_TYPES[input.content_type]) throw new Fail(422, 'UPLOAD_TYPE_INVALID', '只支持 JPG、PNG、WebP 图片')
-  if (typeof input.size !== 'number' || input.size <= 0 || input.size > 5 * 1024 * 1024) throw new Fail(422, 'UPLOAD_TOO_LARGE', '图片不能超过 5 MB')
-  const key = nextId('OBJ').toLowerCase()
-  uploadedObjects.set(key, { content_type: input.content_type, size: input.size, shop_id: currentShop.get(staff.id) ?? staff.id })
-  return c.json({ object_key: key, upload_url: OBJECT_URL + key, method: 'PUT', headers: { 'Content-Type': input.content_type }, url: OBJECT_URL + key }, 201)
+merchantRoutes.use('/uploads/*', async (c, next) => {
+  if (c.req.method === 'GET') return next()
+  const { staff, role, shopId } = who(c)
+  if (shop(shopId).status !== 'active' || !['products.edit', 'shop.manage'].some((p) => PERMISSIONS[p].includes(role))) {
+    throw new Fail(403, 'PERMISSION_DENIED', '当前店铺或角色不能上传图片')
+  }
+  c.set('uploadOwner', { staffId: staff.id, shopId })
+  return imageIdempotency(c, next, `merchant:${staff.id}:${shopId}`)
 })
 
-/** 模拟对象存储的直传地址：校验大小与文件头。 */
-merchantRoutes.put('/uploads/objects/:key', async (c) => {
+merchantRoutes.post('/uploads/presign', async (c) => {
+  const { staffId, shopId } = c.get('uploadOwner')
+  const input = await body<{ content_type?: string; size?: number }>(c)
+  if (!input.content_type || !Object.hasOwn(IMAGE_TYPES, input.content_type)) throw new Fail(422, 'UPLOAD_TYPE_INVALID', '只支持 JPG、PNG、WebP 图片')
+  if (typeof input.size !== 'number' || !Number.isInteger(input.size) || input.size <= 0 || input.size > 5 * 1024 * 1024) throw new Fail(422, 'UPLOAD_TOO_LARGE', '图片不能超过 5 MB')
+  const key = shopId + '-' + crypto.randomUUID().replaceAll('-', '')
+  uploadedObjects.set(key, { content_type: input.content_type, size: input.size, shop_id: shopId, staff_id: staffId, expires: Date.now() + 300_000 })
+  return c.json({ object_key: key, upload_url: `/api/merchant/v1/uploads/content/${key}`, method: 'PUT', headers: { 'Content-Type': input.content_type }, url: OBJECT_URL + key }, 201)
+})
+
+merchantRoutes.put('/uploads/content/:key', async (c) => {
+  const { staffId, shopId } = c.get('uploadOwner')
   const row = uploadedObjects.get(c.req.param('key'))
-  if (!row) throw new Fail(404, 'NOT_FOUND', '上传地址无效')
+  if (!row || row.shop_id !== shopId || row.staff_id !== staffId || row.expires <= Date.now()) throw new Fail(404, 'NOT_FOUND', '上传地址无效')
   const bytes = new Uint8Array(await c.req.arrayBuffer())
-  if (bytes.length > row.size || bytes.length > 5 * 1024 * 1024) throw new Fail(422, 'UPLOAD_TOO_LARGE', '图片不能超过 5 MB')
-  if (!IMAGE_TYPES[row.content_type].every((b, i) => bytes[i] === b)) throw new Fail(422, 'UPLOAD_TYPE_INVALID', '文件内容不是声明的图片格式')
+  if (row.bytes) throw new Fail(409, 'CONFLICT', '图片已经写入')
+  if (bytes.length !== row.size || c.req.header('Content-Type') !== row.content_type || !IMAGE_TYPES[row.content_type].every((b, i) => bytes[i] === b)) {
+    throw new Fail(422, 'UPLOAD_INVALID', '图片内容、大小或格式与上传申请不符')
+  }
   row.bytes = bytes
-  return c.json({ object_key: c.req.param('key'), size: bytes.length })
+  row.expires = Date.now() + 86_400_000
+  return c.json({ object_key: c.req.param('key'), size: bytes.length }, 201)
 })
 
 merchantRoutes.get('/uploads/objects/:key', (c) => {
@@ -312,7 +326,23 @@ merchantRoutes.get('/uploads/objects/:key', (c) => {
 })
 
 /** 图片引用：目录内置图片键，或已上传成功的对象 URL（保存时服务端校验对象存在）。 */
-function assertImage(image: string) {
+function assertImage(image: string, shopId?: string) {
+  if (shopId) {
+    const row = image.startsWith(OBJECT_URL) ? uploadedObjects.get(image.slice(OBJECT_URL.length)) : undefined
+    if (row?.bytes && row.shop_id === shopId) return
+    if (/^(?:[A-Za-z0-9_-]+|placeholder\/[A-Za-z0-9_-]+|(?:img\/|\/products\/|\/media\/)(?:[A-Za-z0-9_-]+\/)*[A-Za-z0-9_.-]+\.(?:jpe?g|png|webp))$/i.test(image)) return
+    if (/^https?:\/\//i.test(image) && !/[\\\s]/.test(image) && URL.canParse(image)) {
+      const url = new URL(image)
+      try {
+        const decoded = decodeURIComponent(url.pathname)
+        const path = posix.normalize('/' + decoded)
+        if (!url.username && !url.password && !/[%\\]/.test(decoded) && path !== '/api' && !path.startsWith('/api/')) return
+      } catch (error) {
+        if (!(error instanceof URIError)) throw error
+      }
+    }
+    throw new Fail(400, 'INVALID_ARGUMENT', '请选择本店已上传的图片或有效的历史图片')
+  }
   const key = image.startsWith(OBJECT_URL) ? image.slice(OBJECT_URL.length) : undefined
   if (key ? !uploadedObjects.get(key)?.bytes : !/^[a-z-]+$/.test(image)) throw new Fail(422, 'IMAGE_NOT_FOUND', '有图片没有上传成功，请重新上传', { image })
 }
@@ -508,7 +538,7 @@ function validateEdit(shopId: string, input: Partial<MerchantProductEdit>, requi
   const images = input.images ?? []
   if (images.length === 0 || images.length > 9) fields.images = '请上传 1–9 张商品图'
   if (Object.keys(fields).length) throw new Fail(400, 'INVALID_ARGUMENT', Object.values(fields)[0], { fields })
-  for (const image of images) assertImage(image)
+  for (const image of images) assertImage(image, shopId)
   return { title, category_id: category.id, attributes, dims, skus, images }
 }
 
@@ -1350,7 +1380,7 @@ merchantRoutes.put('/shop/profile', async (c) => {
   const profile = shopProfiles.get(shopId)!
   const name = text(input.name, '店铺名称', 30)
   const intro = text(input.intro, '店铺简介', 200)
-  if (input.logo) assertImage(input.logo)
+  if (input.logo) assertImage(input.logo, shopId)
   if (name !== row.name && shops.some((s) => s.id !== shopId && s.name === name)) throw new Fail(422, 'SHOP_NAME_TAKEN', '店铺名称已被使用')
   row.intro = intro
   profile.logo = input.logo

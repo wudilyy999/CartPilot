@@ -19,6 +19,7 @@ import (
 	"github.com/cloudwego/hertz/pkg/app"
 	"github.com/cloudwego/hertz/pkg/app/server"
 	"github.com/cloudwego/kitex/pkg/kerrors"
+	"github.com/minio/minio-go/v7"
 	"github.com/redis/go-redis/v9"
 	"golang.org/x/sync/singleflight"
 
@@ -46,6 +47,8 @@ const routePrefix = "/api/merchant/v1"
 const identityKey = "merchant.identity"
 
 type gateway struct {
+	media              *minio.Client
+	imageBucket        string
 	stockInsights      singleflight.Group
 	agentReads         singleflight.Group
 	dashboardReads     singleflight.Group
@@ -105,6 +108,7 @@ func (g *gateway) register(h *server.Hertz) {
 	r.GET("/me", g.require("@shop", g.me))
 	r.GET("/dashboard/today", g.require("dashboard.view", g.dashboardToday))
 	r.GET("/dashboard/todos", g.require("dashboard.view", g.dashboardTodos))
+	g.registerImages(r)
 	g.registerOnboarding(r)
 	g.registerShop(r)
 	g.registerProducts(r)
@@ -294,7 +298,14 @@ func (g *gateway) idempotent(subject func(*app.RequestContext) string, next app.
 			return
 		}
 		sub := subject(c)
-		fp := hex.EncodeToString(g.box.Digest(idempotency.Fingerprint(string(c.Method()), string(c.Request.URI().RequestURI()), body)))
+		var fingerprint string
+		if c.FullPath() == routePrefix+"/uploads/content/:key" {
+			fingerprint = imageUploadFingerprint(c, body)
+			c.Set("merchant.imageFingerprint", fingerprint)
+		} else {
+			fingerprint = idempotency.Fingerprint(string(c.Method()), string(c.Request.URI().RequestURI()), body)
+		}
+		fp := hex.EncodeToString(g.box.Digest(fingerprint))
 		token, replay, err := g.idem.Begin(ctx, sub, key, fp)
 		switch {
 		case errors.Is(err, idempotency.ErrInFlight):

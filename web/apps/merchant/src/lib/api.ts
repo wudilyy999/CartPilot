@@ -52,7 +52,7 @@ export async function download(url: string) {
   URL.revokeObjectURL(href)
 }
 
-/** 图片直传：先取预签名地址，再把文件 PUT 到对象存储；返回保存商品时使用的图片地址。 */
+/** 先申请上传地址，再上传图片。持久化保存返回的展示地址。 */
 export async function uploadImage(file: File) {
   if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) throw new Error('只支持 JPG、PNG、WebP 图片')
   if (file.size > 5 * 1024 * 1024) throw new Error('图片不能超过 5 MB')

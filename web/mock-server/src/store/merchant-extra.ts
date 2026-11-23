@@ -131,7 +131,7 @@ export const priceLogs: { sku_id: string; before: Cents; after: Cents; time: str
 /** 商品图片列表（第一张即商品主图 image）。 */
 export const productImages = new Map<string, string[]>()
 /** 上传到模拟对象存储的文件。 */
-export const uploadedObjects = new Map<string, { content_type: string; size: number; bytes?: Uint8Array; shop_id: string }>()
+export const uploadedObjects = new Map<string, { content_type: string; size: number; bytes?: Uint8Array; shop_id: string; staff_id: string; expires: number }>()
 export const licenseObjects = new Map<string, { staff: string; content_type: string; base64: string }>()
 
 function cloneProduct(from: string, id: string, title: string, status: ProductStatus, extra: Partial<ProductRow> = {}) {

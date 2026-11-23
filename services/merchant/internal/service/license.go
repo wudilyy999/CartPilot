@@ -1,24 +1,16 @@
 package service
 
 import (
-	"bytes"
 	"context"
 	"database/sql"
 	"errors"
-	"image"
-	_ "image/jpeg"
-	_ "image/png"
-	"net/http"
 
 	"github.com/Zesadv7/voyacart-agent/api/gen/merchant"
 	"github.com/Zesadv7/voyacart-agent/pkg/errs"
+	"github.com/Zesadv7/voyacart-agent/pkg/media"
 	"github.com/Zesadv7/voyacart-agent/pkg/store"
 	"github.com/google/uuid"
-	_ "golang.org/x/image/webp"
 )
-
-const maxLicenseSize = 5 << 20
-const maxLicensePixels = 16_000_000
 
 var licenseResubmitRequired = errs.Business("LICENSE_RESUBMIT_REQUIRED", "资质不完整或无法读取，请重新上传本账号的原始执照图片后提交").
 	With("fields", map[string]string{"license_images": "请重新上传本账号可正常预览的原始执照图片"})
@@ -42,20 +34,6 @@ func validLicenseKeys(keys []string) bool {
 	return true
 }
 
-// 先限制解码像素数，再读完整图像，避免只有文件头的损坏图片进入审核。
-func validLicenseImage(content []byte, mime string) bool {
-	if len(content) == 0 || len(content) > maxLicenseSize ||
-		(mime != "image/jpeg" && mime != "image/png" && mime != "image/webp") || http.DetectContentType(content) != mime {
-		return false
-	}
-	config, _, err := image.DecodeConfig(bytes.NewReader(content))
-	if err != nil || config.Height <= 0 || config.Width <= 0 || config.Width > maxLicensePixels/config.Height {
-		return false
-	}
-	_, _, err = image.Decode(bytes.NewReader(content))
-	return err == nil
-}
-
 func checkApplicationLicenses(ctx context.Context, q store.Querier, staff int64, keys []string) error {
 	if !validLicenseKeys(keys) {
 		return licenseResubmitRequired
@@ -68,7 +46,7 @@ func checkApplicationLicenses(ctx context.Context, q store.Querier, staff int64,
 		if err != nil {
 			return err
 		}
-		if !validLicenseImage(image.Content, image.ContentType) {
+		if !media.ValidImage(image.Content, image.ContentType) {
 			return licenseResubmitRequired
 		}
 	}
@@ -77,10 +55,10 @@ func checkApplicationLicenses(ctx context.Context, q store.Querier, staff int64,
 
 func (s *Service) UploadLicense(ctx context.Context, in *merchant.LicenseUpload) (string, error) {
 	content, mime := in.GetContent(), in.GetContentType()
-	if len(content) == 0 || len(content) > maxLicenseSize {
+	if len(content) == 0 || len(content) > media.MaxImageSize {
 		return "", errs.InvalidField("license_images", "请上传不超过 5 MB 的图片")
 	}
-	if !validLicenseImage(content, mime) {
+	if !media.ValidImage(content, mime) {
 		return "", errs.InvalidField("license_images", "请上传可正常打开的 JPG、PNG 或 WebP 图片，最多 1600 万像素")
 	}
 	key := uuid.NewString()
@@ -129,7 +107,7 @@ AND JSON_CONTAINS(a.license_images, JSON_QUOTE(?))`,
 	if err != nil {
 		return nil, err
 	}
-	if !validLicenseImage(image.Content, image.ContentType) {
+	if !media.ValidImage(image.Content, image.ContentType) {
 		return nil, licenseResubmitRequired
 	}
 	return image, nil

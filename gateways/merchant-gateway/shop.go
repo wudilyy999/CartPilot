@@ -54,6 +54,12 @@ func (g *gateway) shopProfile(ctx context.Context, c *app.RequestContext) {
 		if !g.decode(ctx, c, &in) {
 			return
 		}
+		if in.Logo != nil {
+			if err := g.checkImage(ctx, shopID, *in.Logo); err != nil {
+				g.fail(ctx, c, err)
+				return
+			}
+		}
 		row, err = g.merchant.UpdateShopProfile(ctx, &merchant.UpdateShopProfileReq{ShopId: shopID, Name: in.Name, Intro: in.Intro, LogoKey: in.Logo})
 	}
 	if err != nil {
@@ -63,7 +69,7 @@ func (g *gateway) shopProfile(ctx context.Context, c *app.RequestContext) {
 	out := map[string]any{
 		"id": id(row.GetId()), "name": row.GetName(), "wordmark": row.GetWordmark(), "intro": row.GetIntro(),
 		"opened_at": timestamp(row.GetOpenedAtMs()),
-		"rating": metrics.GetRating(), "followers": metrics.GetFollowers(),
+		"rating":    metrics.GetRating(), "followers": metrics.GetFollowers(),
 	}
 	if row.IsSetLogoKey() {
 		out["logo"] = row.GetLogoKey()
