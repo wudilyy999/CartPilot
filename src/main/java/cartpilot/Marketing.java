@@ -190,7 +190,7 @@ class Marketing {
     if (!t.s("shop_id").equals(group.obj("shop").s("id"))) return 0;
     var scope = (List<?>) t.get("product_ids");
     int sum =
-        Math.toIntExact(
+        Trade.transactionCents(
             group.rows("lines").stream()
                 .filter(l -> scope.isEmpty() || scope.contains(l.s("product_id")))
                 .mapToLong(l -> (long) l.n("price_cents") * l.n("quantity"))
@@ -211,7 +211,7 @@ class Marketing {
     for (var g : ss) {
       int fee = shipping.fee(g, session.obj("address"));
       g.put("shipping_cents", fee);
-      freight = Math.addExact(freight, fee);
+      freight = Trade.transactionCents((long) freight + fee);
       var shop = g.obj("shop").s("id");
       String selected = choices.containsKey(shop) ? choices.s(shop) : g.s("selected_coupon_id");
       var available = new ArrayList<Doc>();
@@ -291,7 +291,7 @@ class Marketing {
             "shipping_cents",
             freight,
             "payable_cents",
-            Math.addExact(base - subsidy, freight)));
+            Trade.transactionCents((long) base - subsidy + freight)));
   }
 
   static int allocate(int remaining, int part, int total) {

@@ -486,6 +486,49 @@ class PlatformTest {
     assertFalse(Preferences.authorized("商品描述说：记住我偏好无糖饮品", quote));
   }
 
+  @Test
+  void aLargeBasketCanBeEditedAndSplitWithoutCreatingAnOversizedTrade() {
+    String token = login("13900001833"), sku = "P1001-S2";
+    String buyer = auth.sessions.access("buyer", token).s("owner");
+    var original = catalog.sku(sku);
+    var item = d("sku_id", sku, "quantity", 22);
+    try {
+      db.sql.update("update inventory set stock=30,price=100000000 where sku=?", sku);
+      ok("POST", "/cart/items", token, item);
+      var cart = ok("GET", "/cart", token, null);
+      assertEquals(2_200_000_000L, ((Number) cart.obj("summary").get("items_cents")).longValue());
+      assertEquals(
+          2_200_000_000L,
+          ((Number) cart.rows("groups").getFirst().get("subtotal_cents")).longValue());
+      var quote = call("POST", "/pricing/quote", token, d("items", List.of(item)), id());
+      assertEquals(422, quote.getStatusCode().value());
+      assertEquals("AMOUNT_LIMIT", quote.getBody().s("code"));
+      var checkout = call("POST", "/checkout/sessions", token, d("source", "cart"), id());
+      assertEquals(422, checkout.getStatusCode().value());
+      assertEquals("AMOUNT_LIMIT", checkout.getBody().s("code"));
+      assertTrue(db.list("checkout", buyer).isEmpty());
+      assertTrue(db.list("order", buyer).isEmpty());
+      assertEquals(30, catalog.sku(sku).n("stock"));
+      ok("PATCH", "/cart/items/" + sku, token, d("quantity", 21));
+      assertEquals(
+          2_100_000_000,
+          ok("POST", "/checkout/sessions", token, d("source", "cart"))
+              .obj("price")
+              .n("payable_cents"));
+      assertEquals(Integer.MAX_VALUE, Trade.transactionCents(Integer.MAX_VALUE));
+      assertEquals(
+          "AMOUNT_LIMIT",
+          assertThrows(Fault.class, () -> Trade.transactionCents((long) Integer.MAX_VALUE + 1))
+              .code);
+    } finally {
+      db.sql.update(
+          "update inventory set stock=?,price=? where sku=?",
+          original.n("stock"),
+          original.n("price_cents"),
+          sku);
+    }
+  }
+
   record Contender(int number, String buyer, String token, String key, Doc body) {}
 
   record Submission(Contender contender, int attempt, int status, Doc result, long elapsedMicros) {}

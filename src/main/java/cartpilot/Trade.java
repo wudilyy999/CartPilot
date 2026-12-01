@@ -54,13 +54,26 @@ class Trade {
         0);
   }
 
+  // 购物车可跨次结算。展示时使用长整型，创建报价和交易时核对单笔金额上限。
+  static long cartTotal(List<Doc> lines) {
+    return lines.stream().mapToLong(l -> (long) l.n("price_cents") * l.n("quantity")).sum();
+  }
+
+  static int transactionCents(long cents) {
+    if (cents < 0 || cents > Integer.MAX_VALUE)
+      throw new Fault(422, "AMOUNT_LIMIT", "单笔金额超出限额，请减少数量或分开结算");
+    return (int) cents;
+  }
+
   int total(List<Doc> lines) {
-    return Math.toIntExact(
-        lines.stream().mapToLong(l -> (long) l.n("price_cents") * l.n("quantity")).sum());
+    return transactionCents(cartTotal(lines));
   }
 
   Doc price(List<Doc> lines) {
-    int n = total(lines);
+    return price(total(lines));
+  }
+
+  private Doc price(long n) {
     return d(
         "items_cents",
         n,
@@ -92,7 +105,7 @@ class Trade {
                     "coupons",
                     List.of(),
                     "subtotal_cents",
-                    total(e.getValue())))
+                    cartTotal(e.getValue())))
         .toList();
   }
 
@@ -120,7 +133,7 @@ class Trade {
                         Boolean.FALSE.equals(l.get("sellable")) ? "off_shelf" : "out_of_stock"))
             .toList(),
         "summary",
-        price(selected)
+        price(cartTotal(selected))
             .with("selected_count", selected.stream().mapToInt(l -> l.n("quantity")).sum()));
   }
 
