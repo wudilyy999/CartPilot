@@ -2,6 +2,8 @@
 
 CartPilot 派生自 [Zesadv7/voyacart-agent](https://github.com/Zesadv7/voyacart-agent)，基线提交为 `8fea70cfde094c29b122e52ae2bcb98c5b98cd71`。买家、商家和运营前端沿用 React，后端使用 Java 21、Spring Boot 和 JDBC，默认使用本地 H2，另提供 MySQL 配置。购物与经营助手通过 AgentScope Java 1.0.12 调用模型。许可证及素材来源见 [来源说明](SOURCE_PROVENANCE.md)。
 
+工程演示可从[商家 AgentScope 改价、热点下单与故障恢复](docs/面试演示/Java工程走读.md)开始。
+
 ## 本地运行
 
 在项目根目录使用 JDK 21，第一次构建需要联网。Windows PowerShell 下执行以下命令。

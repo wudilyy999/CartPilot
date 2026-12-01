@@ -42,3 +42,5 @@ Java 打包与 H2 验收累计 16 个用例通过。更新后的网关对照同�
 目录种子已移到 `src/main/resources/catalog`。Maven 按标准资源路径打进 Java 包，API 镜像只需复制 `pom.xml` 和 `src`。前端开发模拟服务及两份离线目录生成脚本共用该位置，数据卡已更新。三端类型检查和 112 个前端用例通过。[前端测试记录](../../../eval/verification/seed-move-front-tests.log) · [Java 清理构建记录](../../../eval/verification/java-owned-catalog.log)
 
 服务收到 Spring 上下文关闭事件后即结束买家及商家通知连接。完整回归此前因通知连接等待到服务器停机宽限期，总用时 45.6 秒。调整后同组 31 个用例通过，总用时 15.3 秒。[通知连接关闭复测](../../../eval/verification/graceful-notification-stop.log)
+
+当前分支的复现与讲解路径汇总于 [Java 工程走读](../../面试演示/Java工程走读.md)，可分别验证商家改价、热点下单、故障恢复和三端交易。源代码来源说明已链接这份 Java 版记录。
