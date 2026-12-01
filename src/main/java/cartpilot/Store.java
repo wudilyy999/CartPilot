@@ -65,7 +65,11 @@ class Store {
   }
 
   Doc put(String kind, String owner, String id, Doc data) {
+    if (kind.equals("order")
+        && !org.springframework.transaction.support.TransactionSynchronizationManager
+            .isActualTransactionActive()) return write(() -> put(kind, owner, id, data));
     sql.update(writeRecord, kind, owner, id, json(data));
+    if (kind.equals("order")) OrderProjection.enqueue(sql, owner, id);
     return data;
   }
 

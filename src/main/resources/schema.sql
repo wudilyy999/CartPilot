@@ -4,3 +4,18 @@ create table if not exists records (kind varchar(50), owner varchar(120), id var
 create table if not exists inventory (sku varchar(100) primary key, price int not null check(price>=0), stock int not null check(stock>=0));
 
 create table if not exists image_assets (id varchar(64) primary key, owner varchar(120) not null, kind varchar(20) not null, media_type varchar(32) not null, content blob not null);
+
+create table if not exists order_outbox (
+  event_id varchar(64) primary key, buyer_id varchar(120) not null, order_no varchar(160) not null,
+  delivery_state varchar(20) not null, attempts int not null, created_ms bigint not null,
+  due_ms bigint not null, first_failure_ms bigint, finished_ms bigint, letter_id varchar(64)
+);
+create table if not exists order_search (
+  order_no varchar(160) primary key, buyer_id varchar(120) not null, shop_id varchar(120) not null,
+  created_ms bigint not null, summary_json clob not null
+);
+create index if not exists outbox_due on order_outbox(delivery_state,due_ms);
+create index if not exists outbox_order on order_outbox(order_no,delivery_state);
+create index if not exists search_shop_time on order_search(shop_id,created_ms,order_no);
+create index if not exists search_buyer_time on order_search(buyer_id,created_ms,order_no);
+create index if not exists search_created on order_search(created_ms,order_no);

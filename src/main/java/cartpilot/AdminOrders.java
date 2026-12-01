@@ -12,10 +12,12 @@ import org.springframework.web.bind.annotation.*;
 class AdminOrders {
   final Backoffice office;
   final Store db;
+  final OrderProjection projection;
 
-  AdminOrders(Backoffice office, Store db) {
+  AdminOrders(Backoffice office, Store db, OrderProjection projection) {
     this.office = office;
     this.db = db;
+    this.projection = projection;
   }
 
   static Doc row(Doc order) {
@@ -53,6 +55,15 @@ class AdminOrders {
       throw Fault.bad("时间区间");
     }
     if (from.isAfter(to)) throw Fault.bad("时间区间");
+    if (!phone.isBlank() && !phone.matches("1[0-9]{10}")) throw Fault.bad("buyer_phone");
+    if (projection.ready()) {
+      String buyer =
+          phone.isBlank()
+              ? ""
+              : db.find("account", "buyer", phone).map(row -> row.s("id")).orElse("unknown");
+      return indexed(page, size, no, shop, buyer, from, to)
+          .with("shops", shopChoices(), "search_source", "projection");
+    }
     List<Doc> candidates;
     if (!phone.isBlank()) {
       if (!phone.matches("1[0-9]{10}")) throw Fault.bad("buyer_phone");
@@ -85,11 +96,59 @@ class AdminOrders {
             .map(AdminOrders::row)
             .toList();
     return Backoffice.page(rows, page, size)
-        .with(
-            "shops",
-            office.cat.allShops().stream()
-                .map(s -> d("id", s.s("id"), "name", s.s("name")))
-                .toList());
+        .with("shops", shopChoices(), "search_source", "primary");
+  }
+
+  private List<Doc> shopChoices() {
+    return office.cat.allShops().stream()
+        .map(s -> d("id", s.s("id"), "name", s.s("name")))
+        .toList();
+  }
+
+  Doc indexed(
+      int requestedPage,
+      int requestedSize,
+      String no,
+      String shop,
+      String buyer,
+      Instant from,
+      Instant to) {
+    var where = new StringBuilder(" from order_search where 1=1");
+    var args = new ArrayList<Object>();
+    if (!no.isBlank()) {
+      where.append(" and order_no=?");
+      args.add(no);
+    }
+    if (!shop.isBlank()) {
+      where.append(" and shop_id=?");
+      args.add(shop);
+    }
+    if (!buyer.isBlank()) {
+      where.append(" and buyer_id=?");
+      args.add(buyer);
+    }
+    try {
+      if (!from.equals(Instant.MIN)) {
+        where.append(" and created_ms>=?");
+        args.add(from.toEpochMilli());
+      }
+      if (!to.equals(Instant.MAX)) {
+        where.append(" and created_ms<=?");
+        args.add(to.toEpochMilli());
+      }
+    } catch (ArithmeticException outOfRange) {
+      throw Fault.bad("时间范围");
+    }
+    int page = Math.max(requestedPage, 1), size = Math.clamp(requestedSize, 1, 100);
+    long count = db.sql.queryForObject("select count(*)" + where, Long.class, args.toArray());
+    args.add(size);
+    args.add((long) (page - 1) * size);
+    var rows =
+        db.sql.query(
+            "select summary_json" + where + " order by created_ms desc,order_no limit ? offset ?",
+            (rs, n) -> parse(rs.getString(1)),
+            args.toArray());
+    return d("items", rows, "total", count, "page", page, "page_size", size);
   }
 
   @GetMapping("/orders/{no}")

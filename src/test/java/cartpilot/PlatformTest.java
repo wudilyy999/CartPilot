@@ -142,6 +142,7 @@ class PlatformTest {
     r.add(
         "cartpilot.model.url", () -> "http://127.0.0.1:" + provider.getAddress().getPort() + "/v1");
     r.add("cartpilot.model.name", () -> "offline");
+    r.add("cartpilot.index.poll-ms", () -> "60000");
     r.add("CARTPILOT_MODEL_CHOICES", () -> "unavailable-fixture");
     r.add("cartpilot.model.key", () -> "local-fixture");
   }
@@ -1447,6 +1448,81 @@ class PlatformTest {
     int digits =
         java.nio.ByteBuffer.wrap(digest, digest[digest.length - 1] & 15, 4).getInt() & 0x7fffffff;
     return String.format(Locale.ROOT, "%06d", digits % 1000000);
+  }
+
+  @Autowired OrderProjection orderProjection;
+
+  @Test
+  void outboxReplaysOnceAfterFailureAndSearchFallsBackWhileBehind() {
+    String admin = auth.token("admin", "ops").s("access_token"),
+        buyer = "projection-buyer",
+        no = "projection-" + id();
+    // 事务回滚同时撤回源订单和索引投递。
+    var snapshot =
+        d(
+            "order_no",
+            no,
+            "shop",
+            d("id", "s-voyage", "name", "合成店铺"),
+            "created_at",
+            now(),
+            "status",
+            "paid",
+            "pay_cents",
+            103);
+    assertThrows(
+        Fault.class,
+        () ->
+            db.write(
+                () -> {
+                  db.put("order", buyer, no, snapshot);
+                  throw Fault.conflict("回滚夹具");
+                }));
+    assertTrue(db.find("order", buyer, no).isEmpty());
+    assertEquals(
+        0,
+        db.sql.queryForObject(
+            "select count(*) from order_outbox where order_no=?", Integer.class, no));
+    String delivery = OrderProjection.enqueue(db.sql, buyer, no);
+    for (int attempt = 0; attempt < 3; attempt++) {
+      db.sql.update("update order_outbox set due_ms=0 where event_id=?", delivery);
+      assertFalse(orderProjection.deliver(delivery));
+    }
+    var dead =
+        roleOk("admin", "GET", "/ops/mq/dead-letters", admin, null).rows("items").stream()
+            .filter(l -> l.s("delivery_id").equals(delivery))
+            .findFirst()
+            .orElseThrow();
+    assertEquals(3, dead.n("attempts"));
+    // 修复源记录后，通过运营接口重放。同订单多次投递都读取最新快照。
+    db.put("order", buyer, no, snapshot);
+    db.put("order", buyer, no, snapshot.with("status", "shipped"));
+    String query = "/orders?order_no=" + no;
+    var before = roleOk("admin", "GET", query, admin, null);
+    assertEquals("primary", before.s("search_source"));
+    assertEquals("shipped", before.rows("items").getFirst().s("status"));
+    String path = "/ops/mq/dead-letters/" + dead.s("id");
+    roleOk("admin", "POST", path + "/replay", admin, d("reason", "源记录已校正"));
+    assertEquals(
+        409,
+        roleRequest("admin", "POST", path + "/discard", admin, d("reason", "重复处理"))
+            .getStatusCode()
+            .value());
+    for (int n = 0; n < 10 && !orderProjection.ready(); n++) orderProjection.drain();
+    var after = roleOk("admin", "GET", query, admin, null);
+    assertEquals("projection", after.s("search_source"));
+    assertEquals(before.rows("items"), after.rows("items"));
+    assertEquals(
+        1,
+        db.sql.queryForObject(
+            "select count(*) from order_search where order_no=?", Integer.class, no));
+    assertTrue(orderProjection.deliver(delivery));
+    assertEquals("replayed", roleOk("admin", "GET", path, admin, null).s("status"));
+    roleOk(
+        "admin", "PUT", "/ops/switches/order_index", admin, d("enabled", false, "reason", "检索对照"));
+    assertEquals("primary", roleOk("admin", "GET", query, admin, null).s("search_source"));
+    roleOk(
+        "admin", "PUT", "/ops/switches/order_index", admin, d("enabled", true, "reason", "恢复索引"));
   }
 
   @Test
