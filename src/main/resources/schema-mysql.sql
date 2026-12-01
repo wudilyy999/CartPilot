@@ -24,3 +24,8 @@ create table if not exists order_search (
   index search_buyer_time(buyer_id,created_ms,order_no),
   index search_created(created_ms,order_no)
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_bin;
+
+create table if not exists commerce_deadline (
+  task_kind varchar(12) not null, buyer_id varchar(120) not null, ref_no varchar(160) not null,
+  due_ms bigint not null, primary key(task_kind,buyer_id,ref_no), index commerce_due(due_ms)
+) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_bin;

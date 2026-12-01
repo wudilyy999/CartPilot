@@ -5,6 +5,7 @@ import { client } from './api'
 
 export interface ShopEvent {
   type: 'ready' | 'new_order' | 'new_aftersale'
+  resync?: boolean
   ref?: string
   time?: string
   title?: string
@@ -58,6 +59,11 @@ export function useShopEvents(enabled: boolean, sound: boolean, onOpen: (link: s
 
     function handle(event: ShopEvent) {
       if (event.type === 'ready') {
+        if (event.resync) {
+          for (const key of ['todos', 'messages', 'orders', 'aftersales']) {
+            void queryClient.invalidateQueries({ queryKey: [key] })
+          }
+        }
         setLive('open')
         return
       }

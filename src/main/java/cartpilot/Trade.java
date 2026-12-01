@@ -519,6 +519,7 @@ class Trade {
                   "pending_payment");
           db.del("checkout-phone", owner, s.s("id"));
           db.put("checkout", owner, s.s("id"), s.with("trade_no", trade));
+          CommerceDeadlines.add(db, "pay", owner, trade, Instant.parse(deadline));
           return db.put("trade", owner, trade, t);
         });
   }
@@ -638,6 +639,7 @@ class Trade {
                     "lines",
                     lines));
           }
+          CommerceDeadlines.remove(db, "pay", owner, no);
           marketing.redeem(owner, no);
           String payment = id(), paidAt = now();
           String channel = b.s("channel"), transaction = "SIM-" + id();

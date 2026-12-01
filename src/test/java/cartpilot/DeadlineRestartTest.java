@@ -1,0 +1,138 @@
+package cartpilot;
+
+import static cartpilot.Doc.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.zaxxer.hikari.HikariDataSource;
+import java.nio.file.Path;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
+import org.springframework.transaction.support.TransactionTemplate;
+
+class DeadlineRestartTest {
+  @TempDir Path directory;
+  private static final Instant DUE = Instant.parse("2026-11-25T08:00:00Z");
+
+  private HikariDataSource open() {
+    var source = new HikariDataSource();
+    source.setJdbcUrl(
+        "jdbc:h2:file:"
+            + directory.resolve("commerce").toAbsolutePath()
+            + ";DATABASE_TO_LOWER=TRUE");
+    source.setMaximumPoolSize(3);
+    new ResourceDatabasePopulator(new ClassPathResource("schema.sql")).execute(source);
+    return source;
+  }
+
+  private static Store store(HikariDataSource source) throws Exception {
+    return new Store(
+        new JdbcTemplate(source),
+        new TransactionTemplate(new DataSourceTransactionManager(source)),
+        source);
+  }
+
+  @Test
+  void twoWorkersResumeLegacyAndDeferredTasksFromDiskWithoutRepeatingSideEffects()
+      throws Exception {
+    // 独立文件库模拟升级前的未付款交易及旧版已发货订单。关闭连接池再按相同路径重启。
+    try (var source = open()) {
+      Store db = store(source);
+      db.sql.update("insert into inventory(sku,price,stock) values('sku',200,8)");
+      db.put(
+          "order",
+          "buyer",
+          "unpaid",
+          d(
+              "order_no",
+              "unpaid",
+              "status",
+              "pending_payment",
+              "lines",
+              List.of(d("sku_id", "sku", "quantity", 2)),
+              "timeline",
+              List.of()));
+      db.put(
+          "trade",
+          "buyer",
+          "trade",
+          d(
+              "trade_no",
+              "trade",
+              "orders",
+              List.of(d("order_no", "unpaid")),
+              "status",
+              "pending_payment",
+              "pay_deadline",
+              DUE.toString()));
+      for (String no : List.of("shipped", "disputed"))
+        db.put(
+            "order",
+            "buyer",
+            no,
+            d(
+                "order_no",
+                no,
+                "status",
+                "shipped",
+                "shipped_at",
+                DUE.minus(Duration.ofDays(10)).toString(),
+                "aftersale",
+                no.equals("disputed") ? "in_progress" : "none",
+                "timeline",
+                List.of()));
+    }
+    try (var source = open()) {
+      Store db = store(source);
+      var trade = new Trade(db, null, null);
+      var office = new Backoffice(db, null, trade);
+      var deadlines = new CommerceDeadlines(db, office);
+      deadlines.migrate();
+      assertEquals(
+          3, db.sql.queryForObject("select count(*) from commerce_deadline", Integer.class));
+      assertEquals(0, deadlines.runDue(DUE.minusNanos(1)));
+      try (var pool = Executors.newFixedThreadPool(2)) {
+        var gate = new CountDownLatch(1);
+        Callable<Integer> compete =
+            () -> {
+              gate.await();
+              return deadlines.runDue(DUE);
+            };
+        var a = pool.submit(compete);
+        var b = pool.submit(compete);
+        gate.countDown();
+        assertEquals(2, a.get(10, TimeUnit.SECONDS) + b.get(10, TimeUnit.SECONDS));
+      }
+      assertEquals("closed", db.one("trade", "buyer", "trade").s("status"));
+      assertEquals(
+          10, db.sql.queryForObject("select stock from inventory where sku='sku'", Integer.class));
+      assertEquals(1, db.one("order", "buyer", "shipped").rows("timeline").size());
+      assertEquals("shipped", db.one("order", "buyer", "disputed").s("status"));
+      assertThrows(Fault.class, () -> office.confirm("buyer", "disputed", id()));
+      assertEquals(
+          1, db.sql.queryForObject("select count(*) from commerce_deadline", Integer.class));
+      var order = db.one("order", "buyer", "disputed");
+      db.put("order", "buyer", "disputed", order.with("aftersale", "none"));
+    }
+    try (var source = open()) {
+      Store db = store(source);
+      var deadlines =
+          new CommerceDeadlines(db, new Backoffice(db, null, new Trade(db, null, null)));
+      assertEquals(0, deadlines.runDue(DUE.plusSeconds(1799)));
+      assertEquals(1, deadlines.runDue(DUE.plusSeconds(1800)));
+      assertEquals(0, deadlines.runDue(DUE.plusSeconds(1801)));
+      assertEquals("completed", db.one("order", "buyer", "disputed").s("status"));
+      assertEquals(
+          0, db.sql.queryForObject("select count(*) from commerce_deadline", Integer.class));
+      System.out.println(
+          "deadline recovery: 3 database opens, 2 competing workers, 1 stock restoration, 1"
+              + " deferred receipt");
+    }
+  }
+}

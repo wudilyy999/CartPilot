@@ -19,3 +19,9 @@ create index if not exists outbox_order on order_outbox(order_no,delivery_state)
 create index if not exists search_shop_time on order_search(shop_id,created_ms,order_no);
 create index if not exists search_buyer_time on order_search(buyer_id,created_ms,order_no);
 create index if not exists search_created on order_search(created_ms,order_no);
+
+create table if not exists commerce_deadline (
+  task_kind varchar(12) not null, buyer_id varchar(120) not null, ref_no varchar(160) not null,
+  due_ms bigint not null, primary key(task_kind,buyer_id,ref_no)
+);
+create index if not exists commerce_due on commerce_deadline(due_ms);

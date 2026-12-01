@@ -363,14 +363,64 @@ class Backoffice {
       @RequestAttribute String owner,
       @RequestParam(defaultValue = "1") int page,
       @RequestParam(defaultValue = "20", name = "page_size") int size,
-      @RequestParam(defaultValue = "") String status) {
-    return page(
-        shopOrders(owner).stream()
-            .filter(o -> status.isBlank() || status.equals("all") || status.equals(o.s("status")))
-            .map(this::merchantOrder)
-            .toList(),
-        page,
-        size);
+      @RequestParam(defaultValue = "") String status,
+      @RequestParam(defaultValue = "") String q,
+      @RequestParam(defaultValue = "") String from,
+      @RequestParam(defaultValue = "") String to,
+      @RequestParam(defaultValue = "false") boolean overdue) {
+    Instant start, end;
+    try {
+      start = from.isBlank() ? Instant.MIN : Instant.parse(from);
+      end = to.isBlank() ? Instant.MAX : Instant.parse(to);
+    } catch (java.time.format.DateTimeParseException invalid) {
+      throw Fault.bad("from/to");
+    }
+    if (start.isAfter(end)) throw Fault.bad("from/to");
+    String term = q.strip().toLowerCase(Locale.ROOT);
+    var counts = new HashMap<String, Integer>();
+    for (String value : List.of("paid", "shipped", "completed", "pending_payment", "closed"))
+      counts.put(value, 0);
+    var result = new ArrayList<Doc>();
+    Instant updated = Instant.now();
+    int atRisk = 0, pastDue = 0;
+    for (var order : shopOrders(owner)) {
+      Instant created = Instant.parse(order.s("created_at"));
+      if (created.isBefore(start) || created.isAfter(end)) continue;
+      if (!term.isEmpty()
+          && !order.s("order_no").toLowerCase(Locale.ROOT).contains(term)
+          && !(term.matches("[0-9]{4}") && order.obj("address").s("phone_masked").endsWith(term))
+          && order.rows("lines").stream()
+              .noneMatch(line -> line.s("title").toLowerCase(Locale.ROOT).contains(term))) continue;
+      String state = order.s("status");
+      counts.merge(state, 1, Integer::sum);
+      boolean risk = false;
+      if (state.equals("paid") && !order.s("paid_at").isBlank()) {
+        Instant due =
+            order.s("ship_deadline").isBlank()
+                ? Instant.parse(order.s("paid_at")).plus(Duration.ofHours(48))
+                : Instant.parse(order.s("ship_deadline"));
+        risk = !due.isAfter(updated.plus(Duration.ofHours(6)));
+        if (risk) atRisk++;
+        if (!due.isAfter(updated)) pastDue++;
+        order = order.with("ship_deadline", due.toString());
+      }
+      if ((status.isBlank() || status.equals("all") || status.equals(state)) && (!overdue || risk))
+        result.add(merchantOrder(order).with("overdue_risk", risk));
+    }
+    result.sort(
+        Comparator.comparing((Doc row) -> Instant.parse(row.s("created_at")))
+            .reversed()
+            .thenComparing(row -> row.s("order_no")));
+    return page(result, page, size)
+        .with(
+            "counts",
+            counts,
+            "view_updated_at",
+            updated.toString(),
+            "overdue_count",
+            atRisk,
+            "past_due_count",
+            pastDue);
   }
 
   @GetMapping("/api/merchant/v1/orders/{no}")
@@ -513,15 +563,13 @@ class Backoffice {
             "events",
             List.of(d("time", now(), "status", "已发货", "description", "商家已发货")));
     notify(who, "trade", "订单已发货", b.s("carrier"), "/orders/" + no);
+    var deadline = Instant.now().plus(Duration.ofDays(10));
+    CommerceDeadlines.add(db, "receipt", who, no, deadline);
     return detail(
         owner,
         transition(
             who,
-            o.with(
-                "shipment",
-                shipment,
-                "auto_confirm_at",
-                Instant.now().plus(Duration.ofDays(10)).toString()),
+            o.with("shipment", shipment, "auto_confirm_at", deadline.toString()),
             "shipped",
             List.of("track", "confirm")));
   }
@@ -572,10 +620,16 @@ class Backoffice {
         d(),
         () -> {
           var o = trade.one(owner, no);
-          if (!o.s("status").equals("shipped")) throw Fault.conflict("订单不可收货");
-          return transition(
-              owner, o, "completed", List.of("track", "aftersale", "review", "rebuy", "delete"));
+          return finishReceipt(owner, o);
         });
+  }
+
+  Doc finishReceipt(String owner, Doc order) {
+    if (!order.s("status").equals("shipped") || order.s("aftersale").equals("in_progress"))
+      throw Fault.conflict("订单当前不可收货");
+    CommerceDeadlines.remove(db, "receipt", owner, order.s("order_no"));
+    return transition(
+        owner, order, "completed", List.of("track", "aftersale", "review", "rebuy", "delete"));
   }
 
   void close(String who, Doc t) {
@@ -592,24 +646,8 @@ class Backoffice {
     for (var c : db.list("coupon", who))
       if (c.s("trade_no").equals(t.s("trade_no")))
         db.put("coupon", who, c.s("id"), c.with("status", "unused", "trade_no", ""));
+    CommerceDeadlines.remove(db, "pay", who, t.s("trade_no"));
     db.put("trade", who, t.s("trade_no"), t.with("status", "closed"));
-  }
-
-  @Scheduled(fixedDelay = 30000)
-  void expire() {
-    db.write(
-        () -> {
-          var active =
-              db.sql.query(
-                  "select owner,payload from records where kind='trade'",
-                  (r, i) -> Map.entry(r.getString(1), parse(r.getString(2))));
-          for (var e : active) {
-            var t = e.getValue();
-            if (t.s("status").equals("pending_payment")
-                && !Instant.parse(t.s("pay_deadline")).isAfter(Instant.now())) close(e.getKey(), t);
-          }
-          return true;
-        });
   }
 
   @PostMapping("/api/buyer/v1/orders/{no}/cancel")

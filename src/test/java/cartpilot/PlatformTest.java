@@ -1605,6 +1605,61 @@ class PlatformTest {
   }
 
   @Test
+  void merchantStreamResumesWithinShopAndNeverReplaysRolledBackEvents() throws Exception {
+    String shop = "stream-shop-" + id();
+    String token = auth.token("merchant", shop).s("access_token");
+    db.write(
+        () -> {
+          MerchantEvents.append(db, shop, "new_order", "paid-before-disconnect");
+          MerchantEvents.append(db, "other-stream-shop", "new_order", "other-shop-ref");
+          MerchantEvents.append(db, shop, "new_aftersale", "opened-while-disconnected");
+          return null;
+        });
+    assertThrows(
+        Fault.class,
+        () ->
+            db.write(
+                () -> {
+                  MerchantEvents.append(db, shop, "new_order", "rolled-back-order");
+                  throw Fault.conflict("回滚合成付款");
+                }));
+    assertEquals(2, MerchantEvents.latest(db, shop));
+    var url = URI.create(http.getRootUri() + "/api/merchant/v1/events").toURL();
+    var connection = (HttpURLConnection) url.openConnection();
+    connection.setReadTimeout(6000);
+    connection.setConnectTimeout(4000);
+    connection.setRequestProperty("Authorization", "Bearer " + token);
+    connection.setRequestProperty("Last-Event-ID", "1");
+    try (var reader =
+        new java.io.BufferedReader(
+            new java.io.InputStreamReader(
+                connection.getInputStream(), java.nio.charset.StandardCharsets.UTF_8))) {
+      assertEquals("ready", eventFrame(reader).s("type"));
+      var next = eventFrame(reader);
+      assertEquals("new_aftersale", next.s("type"));
+      assertEquals(2, next.n("seq"));
+      assertEquals("opened-while-disconnected", next.s("ref"));
+    } finally {
+      connection.disconnect();
+    }
+    var headers = new HttpHeaders();
+    headers.setBearerAuth(token);
+    headers.set("Last-Event-ID", "3");
+    assertEquals(
+        422,
+        http.exchange(
+                "/api/merchant/v1/events", HttpMethod.GET, new HttpEntity<>(headers), String.class)
+            .getStatusCode()
+            .value());
+  }
+
+  private static Doc eventFrame(java.io.BufferedReader reader) throws java.io.IOException {
+    for (String line; (line = reader.readLine()) != null; )
+      if (line.startsWith("data:")) return parse(line.substring(5));
+    throw new java.io.EOFException("通知流未返回数据帧");
+  }
+
+  @Test
   void shopRenamingUsesASeparateReviewVersion() {
     String shop =
         catalog.shops.keySet().stream()
