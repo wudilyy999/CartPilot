@@ -159,6 +159,8 @@ class ModelRoutes {
                   model,
                   "day",
                   day,
+                  "circuit_epoch",
+                  circuit.s("epoch"),
                   "reserved",
                   hold,
                   "started_at",
@@ -214,11 +216,20 @@ class ModelRoutes {
                   charged));
           db.del("model-hold", "platform", id);
           var circuit = db.find("model-circuit", scene, model).orElse(d("failures", 0));
-          if (outcome.equals("succeeded")) db.del("model-circuit", scene, model);
-          else if (outcome.equals("failed") || id.equals(circuit.s("probe"))) {
+          // 在途的旧请求照常结算费用，只允许本轮的请求改变熔断状态。
+          if (!ticket.s("circuit_epoch").equals(circuit.s("epoch"))) return null;
+          if (outcome.equals("succeeded")) {
+            if (circuit.containsKey("open_until") || circuit.n("failures") > 0) {
+              // 同一窗口内成功会清零连续失败计数。探测恢复时切换代次。
+              String epoch = circuit.containsKey("open_until") ? id() : circuit.s("epoch");
+              db.put("model-circuit", scene, model, d("failures", 0, "epoch", epoch));
+            }
+          } else if (outcome.equals("failed") || id.equals(circuit.s("probe"))) {
             int failures = circuit.n("failures") + 1;
-            var next = d("failures", failures);
-            if (failures >= 3) next.put("open_until", Instant.now().plusSeconds(60).toString());
+            var next = d("failures", failures, "epoch", circuit.s("epoch"));
+            if (failures >= 3)
+              next =
+                  next.with("epoch", id(), "open_until", Instant.now().plusSeconds(60).toString());
             db.put("model-circuit", scene, model, next);
           }
           return null;

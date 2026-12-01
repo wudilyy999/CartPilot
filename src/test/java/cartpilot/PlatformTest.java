@@ -344,6 +344,121 @@ class PlatformTest {
     assertEquals(409, call("POST", "/orders", t, b, id()).getStatusCode().value());
   }
 
+  record Contender(int number, String buyer, String token, String key, Doc body) {}
+
+  record Submission(Contender contender, int attempt, int status, Doc result, long elapsedMicros) {}
+
+  @Test
+  void competingBuyersWithDuplicateSubmitsConserveHotStock() throws Exception {
+    String sku = "P1001-S2";
+    int originalStock = catalog.sku(sku).n("stock"), available = 7;
+    var checkout = d("source", "buy_now", "items", List.of(d("sku_id", sku, "quantity", 1)));
+    var buyers = new ArrayList<Contender>();
+    String group = id();
+    db.sql.update("update inventory set stock=? where sku=?", available, sku);
+    try {
+      for (int index = 0; index < 24; index++) {
+        String token = login(String.format(Locale.ROOT, "13900123%03d", index));
+        String buyer = auth.sessions.access("buyer", token).s("owner");
+        ok("POST", "/me/addresses", token, d("receiver", "库存验收", "region", "上海", "detail", "合成地址"));
+        var session = ok("POST", "/checkout/sessions", token, checkout);
+        buyers.add(
+            new Contender(
+                index,
+                buyer,
+                token,
+                id(),
+                d("checkout_session_id", session.s("id"), "version", session.s("version"))));
+      }
+      var completed = new ArrayList<Submission>();
+      var gate = new CountDownLatch(1);
+      var ready = new CountDownLatch(2 * buyers.size());
+      try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+        var tasks = new ArrayList<Future<Submission>>();
+        for (int attempt : List.of(1, 2))
+          for (var buyer : buyers)
+            tasks.add(
+                workers.submit(
+                    () -> {
+                      ready.countDown();
+                      gate.await();
+                      long before = System.nanoTime();
+                      var response = call("POST", "/orders", buyer.token, buyer.body, buyer.key);
+                      return new Submission(
+                          buyer,
+                          attempt,
+                          response.getStatusCode().value(),
+                          response.getBody(),
+                          (System.nanoTime() - before) / 1000);
+                    }));
+        assertTrue(ready.await(8, TimeUnit.SECONDS));
+        gate.countDown();
+        for (var task : tasks) completed.add(task.get(30, TimeUnit.SECONDS));
+      }
+      // 保留各请求的原始延迟及业务结果，省略令牌、收货信息与请求键。
+      var evidence = java.nio.file.Path.of("target", "acceptance", "hot-stock-" + group + ".csv");
+      java.nio.file.Files.createDirectories(evidence.getParent());
+      var csv = new ArrayList<String>();
+      csv.add("buyer,attempt,http_status,elapsed_us");
+      for (var reply : completed)
+        csv.add(
+            reply.contender.number
+                + ","
+                + reply.attempt
+                + ","
+                + reply.status
+                + ","
+                + reply.elapsedMicros);
+      java.nio.file.Files.write(evidence, csv);
+      var winners = new LinkedHashMap<Contender, String>();
+      for (var buyer : buyers) {
+        var pair = completed.stream().filter(reply -> reply.contender == buyer).toList();
+        assertEquals(2, pair.size());
+        var head = pair.getFirst();
+        assertEquals(head.status, pair.getLast().status);
+        var receipt = ok("GET", "/orders/by-request/" + buyer.key, buyer.token, null);
+        if (head.status / 100 == 2) {
+          assertEquals(head.result, pair.getLast().result);
+          assertEquals(head.result, receipt.obj("trade"));
+          winners.put(buyer, head.result.rows("orders").getFirst().s("order_no"));
+        } else {
+          assertEquals(409, head.status);
+          assertEquals("CONFLICT", head.result.s("code"));
+          assertEquals("not_found", receipt.s("status"));
+        }
+        assertEquals(winners.containsKey(buyer) ? 1 : 0, db.list("order", buyer.buyer).size());
+      }
+      assertEquals(available, new HashSet<>(winners.values()).size());
+      assertEquals(available, winners.size());
+      assertEquals(0, catalog.sku(sku).n("stock"));
+      for (var entry : winners.entrySet()) {
+        var buyer = entry.getKey();
+        String requestKey = id(), path = "/orders/" + entry.getValue() + "/cancel";
+        assertEquals(
+            "closed", call("POST", path, buyer.token, d(), requestKey).getBody().s("status"));
+        assertEquals(
+            "closed", call("POST", path, buyer.token, d(), requestKey).getBody().s("status"));
+      }
+      assertEquals(available, catalog.sku(sku).n("stock"));
+      var times = completed.stream().map(Submission::elapsedMicros).sorted().toList();
+      System.out.printf(
+          Locale.ROOT,
+          "hot stock: buyers=%d requests=%d winners=%d exhausted=%d restored=%d latency_us p50=%d"
+              + " p95=%d p99=%d raw=%s%n",
+          buyers.size(),
+          times.size(),
+          winners.size(),
+          buyers.size() - winners.size(),
+          available,
+          times.get((int) Math.ceil(times.size() * 0.50) - 1),
+          times.get((int) Math.ceil(times.size() * 0.95) - 1),
+          times.get((int) Math.ceil(times.size() * 0.99) - 1),
+          evidence);
+    } finally {
+      db.sql.update("update inventory set stock=? where sku=?", originalStock, sku);
+    }
+  }
+
   @Autowired Backoffice office;
   @Autowired Withdrawals payouts;
   @Autowired Returns returns;
@@ -924,6 +1039,69 @@ class PlatformTest {
               .value());
     } finally {
       roleOk("admin", "PUT", path, admin, normal);
+    }
+  }
+
+  @Autowired ModelRoutes modelRoutes;
+
+  @Test
+  void quotaReservationsAndHalfOpenProbesAreExclusiveAcrossConcurrentRequests() throws Exception {
+    // 独立合成场景只测试调用前的仲裁，不访问外部模型。
+    String scene = "budget-" + id(), model = "fixture";
+    var policy = d("scene", scene, "daily_quota_tokens", 300);
+    try (var pool = Executors.newFixedThreadPool(8)) {
+      var start = new CountDownLatch(1);
+      var contenders = new ArrayList<Future<ModelRoutes.Ticket>>();
+      for (int i = 0; i < 8; i++)
+        contenders.add(
+            pool.submit(
+                () -> {
+                  start.await();
+                  try {
+                    return modelRoutes.reserve(policy, model, 50);
+                  } catch (Fault rejected) {
+                    assertEquals("MODEL_QUOTA", rejected.code);
+                    return null;
+                  }
+                }));
+      start.countDown();
+      var granted = new ArrayList<ModelRoutes.Ticket>();
+      for (var future : contenders) {
+        var result = future.get(10, TimeUnit.SECONDS);
+        if (result != null) granted.add(result);
+      }
+      assertEquals(1, granted.size());
+      var ticket = granted.getFirst();
+      assertEquals(186, ticket.output());
+      var usage = new io.agentscope.core.model.ChatUsage(7, 5, 0.01);
+      modelRoutes.settle(ticket.record(), usage, "succeeded");
+      modelRoutes.settle(ticket.record(), usage, "succeeded");
+      var budget = db.one("model-budget", scene, ticket.record().s("day"));
+      assertEquals(12, budget.n("used"));
+      assertEquals(0, budget.n("held"));
+      var larger = policy.with("daily_quota_tokens", 100000);
+      var slow = modelRoutes.reserve(larger, model, 5);
+      for (int i = 0; i < 3; i++)
+        modelRoutes.settle(modelRoutes.reserve(larger, model, 5).record(), null, "failed");
+      // 故障窗口之前已在途的慢请求结束，不应覆盖较新的熔断决定。
+      modelRoutes.settle(slow.record(), usage, "succeeded");
+      assertEquals(
+          "CIRCUIT_OPEN",
+          assertThrows(Fault.class, () -> modelRoutes.reserve(larger, model, 5)).code);
+      var circuit = db.one("model-circuit", scene, model);
+      db.put(
+          "model-circuit",
+          scene,
+          model,
+          circuit.with("open_until", Instant.now().minusSeconds(1).toString()));
+      var probe = modelRoutes.reserve(larger, model, 5);
+      assertEquals(
+          "CIRCUIT_OPEN",
+          assertThrows(Fault.class, () -> modelRoutes.reserve(larger, model, 5)).code);
+      modelRoutes.settle(probe.record(), usage, "succeeded");
+      var resumed = modelRoutes.reserve(larger, model, 5);
+      modelRoutes.settle(resumed.record(), usage, "succeeded");
+      assertEquals(0, db.one("model-budget", scene, ticket.record().s("day")).n("held"));
     }
   }
 
