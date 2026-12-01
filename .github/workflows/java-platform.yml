@@ -52,7 +52,7 @@ jobs:
       - run: pnpm -r --workspace-concurrency=1 run test --maxWorkers=2
         working-directory: web
       - run: docker compose up --build -d
-      - run: curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:18100/health
+      - run: curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:18100/ready
       - run: node web/e2e/java-platform.mjs --compose --pages
       - if: always()
         run: docker compose down -v

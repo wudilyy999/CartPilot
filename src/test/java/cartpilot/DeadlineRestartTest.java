@@ -39,6 +39,21 @@ class DeadlineRestartTest {
   }
 
   @Test
+  void readinessRequiresTheTransactionalDatabaseToBeInitialized() {
+    var source =
+        new org.springframework.jdbc.datasource.DriverManagerDataSource(
+            "jdbc:h2:mem:probe;DB_CLOSE_DELAY=-1");
+    var jdbc = new JdbcTemplate(source);
+    var probe = new Availability(jdbc);
+    assertEquals("UP", probe.live().s("status"));
+    assertEquals(503, probe.ready().getStatusCode().value());
+    jdbc.execute("create table write_guard(id int primary key)");
+    assertEquals(503, probe.ready().getStatusCode().value());
+    jdbc.update("insert into write_guard values(1)");
+    assertEquals("READY", probe.ready().getBody().s("status"));
+  }
+
+  @Test
   void twoWorkersResumeLegacyAndDeferredTasksFromDiskWithoutRepeatingSideEffects()
       throws Exception {
     // 独立文件库模拟升级前的未付款交易及旧版已发货订单。关闭连接池再按相同路径重启。

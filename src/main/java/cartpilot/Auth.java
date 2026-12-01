@@ -525,9 +525,4 @@ class Auth implements WebMvcConfigurer, HandlerInterceptor {
           return p;
         });
   }
-
-  @GetMapping("/health")
-  Doc health() {
-    return d("service", "CartPilot", "status", "UP");
-  }
 }

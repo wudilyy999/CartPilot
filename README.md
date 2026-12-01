@@ -14,7 +14,7 @@ $env:CARTPILOT_DEV_SMS = 'true'
 java -jar target/cartpilot-1.0.0.jar
 ```
 
-macOS 和 Linux 使用 `sh mvnw verify`。后端默认监听 `127.0.0.1:18100`，[健康检查](http://127.0.0.1:18100/health)返回服务状态。H2 数据文件存放在项目的 `var/` 目录。使用已有 MySQL 8 实例时，为 CartPilot 创建独立数据库，设置 `SPRING_PROFILES_ACTIVE=mysql`、`CARTPILOT_DB`（JDBC URL）、`CARTPILOT_DB_USER` 和 `CARTPILOT_DB_PASSWORD`。开发短信开启时，买家可在登录页使用返回的本地验证码。
+macOS 和 Linux 使用 `sh mvnw verify`。后端默认监听 `127.0.0.1:18100`，[健康检查](http://127.0.0.1:18100/health)返回进程状态，[就绪检查](http://127.0.0.1:18100/ready)读取事务数据库。H2 数据文件存放在项目的 `var/` 目录。使用已有 MySQL 8 实例时，为 CartPilot 创建独立数据库，设置 `SPRING_PROFILES_ACTIVE=mysql`、`CARTPILOT_DB`（JDBC URL）、`CARTPILOT_DB_USER` 和 `CARTPILOT_DB_PASSWORD`。开发短信开启时，买家可在登录页使用返回的本地验证码。
 
 在另一个终端进入 `web/`，用 Node.js 24 及项目锁定的 pnpm 12.11.2 启动前端。
 
@@ -43,7 +43,7 @@ pnpm dev
 
 | 场景 | 复核方式 | 本次结果 |
 | --- | --- | --- |
-| Java 打包与 H2 | 在根目录运行 `./mvnw.cmd verify` | 34 个测试通过，含 SDK、购物和经营流程、路由对照与查询成本 |
+| Java 打包与 H2 | 在根目录运行 `./mvnw.cmd verify` | 35 个测试通过，含 SDK、购物和经营流程、路由对照与查询成本 |
 | MySQL 8.4.6 | Windows 执行 `./scripts/verify/mysql.ps1 -MySqlHome '本机已解压的 MySQL 目录'` | 脚本启动独立回环实例、新建测试库、执行 HTTP 业务回归并关闭实例。覆盖员工、文案补全、优惠券、结算和余额核对的 29 个业务用例通过 |
 | 三端生产构建联调 | 构建前端及 Java 包后，在 `web/` 执行 `pnpm e2e:java` | Edge 在三端生产构建中完成同一笔订单的购物车下单、模拟支付、商家发货、买家收货及运营查单，另覆盖员工邀请、结算审核、账单核实。加上 `--pages` 可巡检 58 个已登录静态页面入口 |
 
