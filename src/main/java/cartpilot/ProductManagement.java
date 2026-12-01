@@ -55,7 +55,8 @@ class ProductManagement {
 
   private Doc validated(String owner, String id, Doc input, Doc current) {
     String title = input.need("title"), category = input.need("category_id");
-    if (title.length() > 60 || !catalog.cats.containsKey(category)) throw Fault.bad("名称或类目");
+    var categoryRule = CategoryAdmin.index(catalog).get(category);
+    if (title.length() > 60 || categoryRule == null) throw Fault.bad("名称或类目");
     String shippingId = input.need("shipping_template_id");
     var template = shipping.template(owner, shippingId);
     var imgs = strings(input.get("images"), 9);
@@ -110,6 +111,7 @@ class ProductManagement {
     var attributes = input.obj("attributes");
     if (attributes != null && attributes.values().stream().anyMatch(v -> !(v instanceof String)))
       throw Fault.bad("attributes");
+    CategoryAdmin.validate(categoryRule, attributes == null ? d() : attributes);
     return d(
         "id",
         id,
@@ -271,10 +273,10 @@ class ProductManagement {
 
   @GetMapping("/api/merchant/v1/categories")
   Doc categories() {
-    return items(catalog.cats.values().stream().map(c -> c.with("attributes", List.of())).toList());
+    return items(CategoryAdmin.index(catalog).values());
   }
 
-  Doc summary(Doc p, Map<String, Doc> inventory, Map<String, Doc> shops) {
+  Doc summary(Doc p, Map<String, Doc> inventory, Map<String, Doc> shops, Map<String, Doc> cats) {
     int min = Integer.MAX_VALUE, max = 0;
     long stocks = 0;
     for (var sku : p.rows("skus")) {
@@ -297,7 +299,7 @@ class ProductManagement {
         "image",
         p.s("image"),
         "category",
-        catalog.cats.get(p.s("category_id")).s("name"),
+        cats.get(p.s("category_id")).s("name"),
         "min_price_cents",
         min,
         "max_price_cents",
@@ -323,6 +325,7 @@ class ProductManagement {
   Doc list(String owner, String status, String q, int page, int size) {
     var stock = catalog.inventorySnapshot();
     var shops = catalog.shopIndex();
+    var categories = CategoryAdmin.index(catalog);
     var mine =
         catalog.assortment(false).stream()
             .filter(p -> owner.isBlank() || owner.equals(p.s("shop_id")))
@@ -336,7 +339,7 @@ class ProductManagement {
                         (status.isBlank() || status.equals(status(p)))
                             && (q.isEmpty() || p.s("title").contains(q) || p.s("id").equals(q)))
                 .sorted(Comparator.comparing((Doc p) -> p.s("updated_at")).reversed())
-                .map(p -> summary(p, stock, shops))
+                .map(p -> summary(p, stock, shops, categories))
                 .toList(),
             page,
             size)
@@ -388,12 +391,13 @@ class ProductManagement {
       @RequestParam(defaultValue = "20", name = "page_size") int size) {
     var stock = catalog.inventorySnapshot();
     var shops = catalog.shopIndex();
+    var categories = CategoryAdmin.index(catalog);
     var rows = new ArrayList<Doc>();
     for (var p : db.list("product", "catalog")) {
       var rev = db.find("revision", "catalog", p.s("id"));
       if (status(p).equals("auditing") || rev.isPresent())
         rows.add(
-            summary(rev.map(r -> r.obj("product")).orElse(p), stock, shops)
+            summary(rev.map(r -> r.obj("product")).orElse(p), stock, shops, categories)
                 .with(
                     "audit_kind",
                     rev.isPresent() ? "revision" : "new",

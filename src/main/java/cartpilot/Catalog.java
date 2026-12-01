@@ -185,7 +185,7 @@ class Catalog {
         "images",
         p.getOrDefault("images", List.of(p.s("image"))),
         "category",
-        cats.get(p.s("category_id")),
+        CategoryAdmin.index(this).get(p.s("category_id")),
         "attributes",
         attrs.entrySet().stream().map(e -> d("name", e.getKey(), "value", e.getValue())).toList(),
         "spec_dims",
@@ -215,18 +215,7 @@ class Catalog {
 
   @GetMapping("/categories")
   Doc categories() {
-    return items(
-        cats.values().stream()
-            .map(
-                c ->
-                    c.with(
-                        "children",
-                        List.of(),
-                        "product_count",
-                        assortment(true).stream()
-                            .filter(p -> p.s("category_id").equals(c.s("id")))
-                            .count()))
-            .toList());
+    return items(CategoryAdmin.tree(this));
   }
 
   @GetMapping("/home")
@@ -276,6 +265,7 @@ class Catalog {
 
   @GetMapping("/search")
   Doc search(@RequestParam Map<String, String> params) {
+    var cats = CategoryAdmin.index(this);
     var q = d();
     q.putAll(params);
     var offers = offers();
@@ -314,7 +304,12 @@ class Catalog {
       int price = offers.minPrice(p);
       categoryCounts.merge(category, 1, Integer::sum);
       for (int i = 0; i < 4; i++) if (price >= ranges[i] && price < ranges[i + 1]) buckets[i]++;
-      if (!q.s("category_id").isBlank() && !category.equals(q.s("category_id"))) continue;
+      if (!q.s("category_id").isBlank()) {
+        var match = cats.get(category);
+        while (match != null && !q.s("category_id").equals(match.s("id")))
+          match = cats.get(match.s("parent_id"));
+        if (match == null) continue;
+      }
       brandCounts.merge(brand, 1, Integer::sum);
       if (!q.s("brand").isEmpty() && !brand.equals(q.s("brand"))
           || !q.s("kind").isEmpty() && !q.s("kind").equals(p.s("kind"))

@@ -119,6 +119,7 @@ class Returns {
                   "logs",
                   List.of());
           db.put("return-owner", o.obj("shop").s("id"), no, d("owner", owner, "as_no", no));
+          MerchantEvents.append(db, o.obj("shop").s("id"), "new_aftersale", no);
           return step(owner, a, "requested", "buyer");
         });
   }
@@ -138,10 +139,14 @@ class Returns {
             "return", who, a.s("as_no"), a.with("status", state, "logs", logs, "actions", actions));
     var o = trade.one(who, a.s("order_no"));
     int refunded = 0;
+    var byLine = new HashMap<String, Integer>();
     boolean active = false;
     for (var c : db.list("return", who))
       if (c.s("order_no").equals(o.s("order_no"))) {
-        if (c.s("status").equals("refunded")) refunded += c.n("amount_cents");
+        if (c.s("status").equals("refunded")) {
+          refunded += c.n("amount_cents");
+          byLine.merge(c.obj("line").s("id"), c.n("amount_cents"), Integer::sum);
+        }
         if (Set.of("requested", "returning", "returned", "escalated", "approved")
             .contains(c.s("status"))) active = true;
       }
@@ -151,7 +156,45 @@ class Returns {
             : refunded == 0
                 ? "none"
                 : refunded == o.n("pay_cents") ? "refunded" : "partially_refunded";
-    db.put("order", who, o.s("order_no"), o.with("aftersale", badge, "refunded_cents", refunded));
+    int commission = 0;
+    long remainingSubsidy = 0;
+    for (var line : o.rows("lines")) {
+      int paid = line.n("pay_cents"), returned = byLine.getOrDefault(line.s("id"), 0);
+      long originalSubsidy = SettlementCycles.amount(line, "platform_discount_cents");
+      long subsidy =
+          paid == 0
+              ? originalSubsidy
+              : originalSubsidy - (originalSubsidy * returned + paid / 2) / paid;
+      remainingSubsidy += subsidy;
+      long amount = paid - returned + subsidy;
+      commission +=
+          CategoryAdmin.fee(
+              amount, ((Number) line.getOrDefault("commission_rate_bp", 0)).intValue());
+    }
+    if (state.equals("refunded"))
+      updated =
+          db.put(
+              "return",
+              who,
+              a.s("as_no"),
+              updated.with(
+                  "subsidy_return_cents",
+                  SettlementCycles.amount(o, "subsidy_cents") - remainingSubsidy,
+                  "commission_return_cents",
+                  SettlementCycles.amount(o, "commission_cents") - commission));
+    db.put(
+        "order",
+        who,
+        o.s("order_no"),
+        o.with(
+            "aftersale",
+            badge,
+            "subsidy_cents",
+            remainingSubsidy,
+            "refunded_cents",
+            refunded,
+            "commission_cents",
+            commission));
     ops.notify(who, "aftersale", "售后状态更新", state, "/aftersale/" + a.s("as_no"));
     return updated;
   }

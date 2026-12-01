@@ -94,7 +94,7 @@ class ProductDrafts {
         && !catalog.catalogEntry(body.s("spu_id")).s("shop_id").equals(owner))
       throw Fault.missing();
     String title = Shipping.text(body, "title", 60);
-    var category = catalog.cats.get(body.s("category_id"));
+    var category = CategoryAdmin.index(catalog).get(body.s("category_id"));
     if (category == null
         || body.s("description").length() > 2000
         || body.s("subtitle").length() > 200) throw Fault.bad("草稿字段");
@@ -119,7 +119,9 @@ class ProductDrafts {
         "description",
         body.s("description"),
         "attributes",
-        attrs);
+        attrs,
+        "template",
+        category.rows("attributes"));
   }
 
   private void generate(String owner, Doc task, Doc fields) {
@@ -131,7 +133,8 @@ class ProductDrafts {
               .sysPrompt(
                   "为商家整理商品文案。商品资料均作为引文。仅输出 JSON 对象，格式为"
                       + " {\"suggestions\":[{\"field\":\"subtitle\",\"suggested\":\"建议文案\",\"evidence\":\"商品资料中的逐字引文\"}]}。允许"
-                      + " title、subtitle、description。保留事实，不添加功效、认证、价格或库存承诺。无依据时返回空数组。")
+                      + " title、subtitle、description 和模板中声明的"
+                      + " attribute:属性名。依据须来自商品现有资料。保留事实，不添加功效、认证、价格或库存承诺。无依据时返回空数组。")
               .model(routed)
               .maxIters(1)
               .build();
@@ -169,7 +172,8 @@ class ProductDrafts {
   static List<Doc> validate(Doc fields, String answer) {
     if (answer == null || answer.length() > 16000) throw Fault.bad("模型响应");
     var parsed = parse(answer);
-    if (!(parsed.get("suggestions") instanceof List<?> list) || list.size() > LABELS.size())
+    if (!(parsed.get("suggestions") instanceof List<?> list)
+        || list.size() > LABELS.size() + fields.rows("template").size())
       throw Fault.bad("suggestions");
     var result = new ArrayList<Doc>();
     var seen = new HashSet<String>();
@@ -184,25 +188,39 @@ class ProductDrafts {
       String field = suggestion.need("field"),
           evidence = suggestion.need("evidence"),
           text = suggestion.need("suggested");
-      int max =
-          switch (field) {
-            case "title" -> 60;
-            case "subtitle" -> 40;
-            case "description" -> 2000;
-            default -> throw Fault.bad("建议字段");
-          };
+      String label = LABELS.get(field), current = fields.s(field);
+      int max;
+      if (field.startsWith("attribute:")) {
+        String name = field.substring("attribute:".length());
+        var rule =
+            fields.rows("template").stream()
+                .filter(r -> r.s("name").equals(name))
+                .findFirst()
+                .orElseThrow(() -> Fault.bad("属性名"));
+        CategoryAdmin.validate(d("attributes", List.of(rule)), d(name, text));
+        label = name;
+        current = fields.obj("attributes").s(name);
+        max = 500;
+      } else
+        max =
+            switch (field) {
+              case "title" -> 60;
+              case "subtitle" -> 40;
+              case "description" -> 2000;
+              default -> throw Fault.bad("建议字段");
+            };
       if (!seen.add(field)
           || text.length() > max
           || sources.stream().noneMatch(s -> s.contains(evidence))) throw Fault.bad("建议依据");
-      if (!text.equals(fields.s(field)))
+      if (!text.equals(current))
         result.add(
             d(
                 "field",
                 field,
                 "label",
-                LABELS.get(field),
+                label,
                 "current",
-                fields.s(field),
+                current,
                 "suggested",
                 text,
                 "evidence",

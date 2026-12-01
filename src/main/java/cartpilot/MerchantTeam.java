@@ -30,6 +30,7 @@ class MerchantTeam {
               Set.of(
                   "orders.view",
                   "orders.ship",
+                  "orders.note",
                   "orders.reveal",
                   "aftersale.view",
                   "aftersale.decide",
@@ -60,7 +61,7 @@ class MerchantTeam {
     String root = path.split("/", 2)[0];
     return switch (root) {
       case "me", "dashboard", "categories" -> read ? "dashboard.view" : "shop.manage";
-      case "messages" -> "messages.view";
+      case "messages", "events" -> "messages.view";
       case "inventory" -> read ? "inventory.view" : "inventory.adjust";
       case "products" ->
           read
@@ -70,7 +71,11 @@ class MerchantTeam {
       case "orders" ->
           path.endsWith("receiver-reveal")
               ? "orders.reveal"
-              : path.contains("shipment") ? "orders.ship" : read ? "orders.view" : "shop.manage";
+              : path.endsWith("/notes")
+                  ? "orders.note"
+                  : path.contains("shipment")
+                      ? "orders.ship"
+                      : read ? "orders.view" : "shop.manage";
       case "aftersales" -> read ? "aftersale.view" : "aftersale.decide";
       case "coupons", "flash-sales" -> read ? "marketing.view" : "marketing.edit";
       case "reviews" ->

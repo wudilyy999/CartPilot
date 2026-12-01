@@ -6,6 +6,8 @@ import { createRequire } from 'node:module'
 import { fileURLToPath, pathToFileURL } from 'node:url'
 import { createHmac, randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
+import { verifyGateways } from './compose.mjs'
+import { verifyOrderJourney } from './order-journey.mjs'
 
 // 独立的内存库和合成账号。测试连接实际打包后的 Java 服务，以及三个生产构建。
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -34,9 +36,13 @@ try {
   const admin=await request('admin','/auth/sessions',{username:'admin',password:'local-ops',totp:otp})
   browser=await chromium.launch({channel:process.env.CARTPILOT_BROWSER || 'msedge',headless:true})
   const sides=[['buyer','vc.buyer.session.v2',JSON.stringify(buyer),'/p/P1001','/products/P1001','旅行三件套'],['merchant','vc.merchant.token',merchant.session.access_token,'/inventory','/inventory','库存'],['admin','vc.admin.token',admin.access_token,'/','/dashboard/realtime','今日 GMV']]
+  const gatewayEnvironment = { VC_E2E_SPU: 'P1001' }
   for (const [side,storedKey,storedValue,route,endpoint,label] of sides) {
     const app=new URL(`../apps/${side}/`,import.meta.url);const req=createRequire(new URL('package.json',app));const {preview}=await import(pathToFileURL(req.resolve('vite')).href)
     const server=await preview({root:fileURLToPath(app),configFile:false,preview:{host:'127.0.0.1',port:0,proxy:{'/api':api}}});servers.push(server)
+    const origin = `http://127.0.0.1:${server.httpServer.address().port}`
+    gatewayEnvironment[`VC_E2E_${side.toUpperCase()}_URL`] = origin
+    gatewayEnvironment[`VC_E2E_${side.toUpperCase()}_STATE`] = { cookies: [], origins: [{ origin, localStorage: [{name:storedKey,value:storedValue}] }] }
     const context=await browser.newContext();try{
       await context.addInitScript(([key,value])=>localStorage.setItem(key,value),[storedKey,storedValue]);const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message))
       const observed=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/${side}/v1${endpoint}`);await page.goto(`http://127.0.0.1:${server.httpServer.address().port}${route}`);assert.equal((await observed).status(),200)
@@ -71,4 +77,6 @@ try {
       }
     }finally{await context.close()}
   }
+  await verifyGateways({ env: gatewayEnvironment, browser })
+  await verifyOrderJourney(browser, gatewayEnvironment)
 } finally {clearTimeout(timer);if(browser)await browser.close();for(const server of servers)await server.close();if(probe.exitCode===null){const ended=once(probe,'exit');probe.kill();await ended}}

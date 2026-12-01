@@ -342,7 +342,6 @@ class Trade {
           check(s, b);
           if (b.containsKey("address_id"))
             attachAddress(owner, s, db.one("address", owner, b.need("address_id")));
-          if (!b.s("platform_coupon_id").isBlank()) throw Fault.bad("platform_coupon_id");
           return db.put(
               "checkout",
               owner,
@@ -381,16 +380,22 @@ class Trade {
           if (!s.containsKey("address")) throw Fault.bad("address_id");
           String trade = id(), deadline = Instant.now().plusSeconds(900).toString();
           var orders = new ArrayList<Doc>();
+          marketing.lockPlatform(owner, s, trade);
+          var categories = CategoryAdmin.index(cat);
           for (var g : s.rows("shops")) {
             if (g.n("shipping_cents") != marketing.shipping.fee(g, s.obj("address")))
               throw Fault.conflict("运费已变化，请重新结算");
             marketing.use(owner, g, trade);
             int remOff = g.n("reduction"), remBase = g.n("subtotal_cents");
+            int platform = ((Number) g.getOrDefault("platform_discount_cents", 0)).intValue(),
+                remPlatform = platform,
+                remSellerBase = remBase - remOff;
             String no = id();
             var lines = new ArrayList<Doc>();
             for (var l : g.rows("lines")) {
-              if (!cat.sellableSku(cat.catalogEntry(l.s("product_id")), l.s("sku_id")))
-                throw Fault.conflict("商品已下架");
+              var product = cat.catalogEntry(l.s("product_id"));
+              int rate = categories.get(product.s("category_id")).n("commission_rate_bp");
+              if (!cat.sellableSku(product, l.s("sku_id"))) throw Fault.conflict("商品已下架");
               if (!s.s("source").equals("flash")
                   && db.sql.update(
                           "update inventory set stock=stock-? where sku=? and price=? and stock>=?",
@@ -401,16 +406,28 @@ class Trade {
                       != 1) throw Fault.conflict("价格或库存已变更");
               int gross = total(List.of(l));
               int allocated = remBase == 0 ? 0 : (int) ((long) remOff * gross / remBase);
+              int sellerGross = gross - allocated,
+                  subsidy = Marketing.allocate(remPlatform, sellerGross, remSellerBase);
+              remPlatform -= subsidy;
+              remSellerBase -= sellerGross;
               remOff -= allocated;
               remBase -= gross;
               lines.add(
                   l.with(
                       "id",
                       id(),
-                      "discount_cents",
+                      "commission_rate_bp",
+                      rate,
+                      "commission_cents",
+                      CategoryAdmin.fee(gross - allocated, rate),
+                      "shop_discount_cents",
                       allocated,
+                      "platform_discount_cents",
+                      subsidy,
+                      "discount_cents",
+                      allocated + subsidy,
                       "pay_cents",
-                      gross - allocated,
+                      sellerGross - subsidy,
                       "refundable",
                       false,
                       "reviewed",
@@ -418,10 +435,19 @@ class Trade {
               if (s.s("source").equals("cart")) db.del("cart", owner, l.s("sku_id"));
             }
             var shop = g.obj("shop");
+            int commission = lines.stream().mapToInt(l -> l.n("commission_cents")).sum();
             var o =
                 d(
                     "order_no",
                     no,
+                    "subsidy_original_cents",
+                    platform,
+                    "subsidy_cents",
+                    platform,
+                    "commission_original_cents",
+                    commission,
+                    "commission_cents",
+                    commission,
                     "settlement_policy",
                     "cycle",
                     "trade_no",
@@ -435,7 +461,8 @@ class Trade {
                     "lines",
                     lines,
                     "pay_cents",
-                    Math.addExact(total(lines) - g.n("reduction"), g.n("shipping_cents")),
+                    Math.addExact(
+                        total(lines) - g.n("reduction") - platform, g.n("shipping_cents")),
                     "created_at",
                     now(),
                     "pay_deadline",
@@ -451,8 +478,11 @@ class Trade {
                             g.n("shipping_cents"),
                             "shop_discount_cents",
                             g.n("reduction"),
+                            "platform_discount_cents",
+                            platform,
                             "payable_cents",
-                            Math.addExact(total(lines) - g.n("reduction"), g.n("shipping_cents"))),
+                            Math.addExact(
+                                total(lines) - g.n("reduction") - platform, g.n("shipping_cents"))),
                     "remark",
                     g.s("remark"),
                     "discounts",
@@ -470,7 +500,8 @@ class Trade {
                     "shop_name",
                     shop.s("name"),
                     "pay_cents",
-                    Math.addExact(total(lines) - g.n("reduction"), g.n("shipping_cents"))));
+                    Math.addExact(
+                        total(lines) - g.n("reduction") - platform, g.n("shipping_cents"))));
           }
           var t =
               d(
@@ -543,7 +574,14 @@ class Trade {
   Doc buyerOrder(@RequestAttribute String owner, @PathVariable String no) {
     var o = one(owner, no);
     if (Boolean.TRUE.equals(o.get("hidden"))) throw Fault.missing();
-    return o;
+    var lines = o.rows("lines");
+    if (o.s("status").equals("completed")) {
+      Set<String> claimed = new HashSet<>();
+      for (var claim : db.list("review-claim", owner))
+        if (no.equals(claim.s("order_no"))) claimed.add(claim.s("order_item_id"));
+      for (var line : lines) if (claimed.contains(line.s("id"))) line.put("reviewed", true);
+    }
+    return o.with("lines", lines);
   }
 
   Doc one(String owner, String no) {
@@ -577,6 +615,7 @@ class Trade {
             throw Fault.conflict("交易不可付款");
           for (var brief : t.rows("orders")) {
             var o = one(owner, brief.s("order_no"));
+            MerchantEvents.append(db, o.obj("shop").s("id"), "new_order", o.s("order_no"));
             var lines = o.rows("lines");
             lines.forEach(l -> l.put("refundable", l.n("pay_cents") > 0));
             var timeline = o.rows("timeline");
@@ -590,6 +629,8 @@ class Trade {
                     "paid",
                     "paid_at",
                     now(),
+                    "ship_deadline",
+                    Instant.now().plus(Duration.ofHours(48)).toString(),
                     "actions",
                     List.of("remind", "aftersale"),
                     "timeline",
@@ -599,11 +640,31 @@ class Trade {
           }
           marketing.redeem(owner, no);
           String payment = id(), paidAt = now();
+          String channel = b.s("channel"), transaction = "SIM-" + id();
+          db.put(
+              "payment-posting",
+              "platform",
+              payment,
+              d(
+                  "trade_no",
+                  no,
+                  "channel",
+                  channel,
+                  "amount_cents",
+                  t.rows("orders").stream().mapToInt(order -> order.n("pay_cents")).sum()));
           db.put(
               "trade",
               owner,
               no,
-              t.with("status", "paid", "payment_no", payment, "paid_at", paidAt));
+              t.with(
+                  "status",
+                  "paid",
+                  "payment_no",
+                  payment,
+                  "channel_txn_no",
+                  transaction,
+                  "paid_at",
+                  paidAt));
           db.put(
               "payment",
               "platform",
@@ -611,6 +672,10 @@ class Trade {
               d(
                   "payment_no",
                   payment,
+                  "channel",
+                  channel,
+                  "channel_txn_no",
+                  transaction,
                   "trade_no",
                   no,
                   "status",

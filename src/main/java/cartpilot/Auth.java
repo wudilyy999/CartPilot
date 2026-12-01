@@ -18,6 +18,7 @@ class Auth implements WebMvcConfigurer, HandlerInterceptor {
   final Sessions sessions;
   final MerchantTeam team;
   final AdminAccess adminAccess;
+  final FlashRisk risk;
   final boolean demo;
   final String merchantPass, adminPass;
 
@@ -31,6 +32,7 @@ class Auth implements WebMvcConfigurer, HandlerInterceptor {
       Sessions sessions,
       MerchantTeam team,
       AdminAccess adminAccess,
+      FlashRisk risk,
       @Value("${CARTPILOT_DEV_SMS:false}") boolean demo,
       @Value("${CARTPILOT_MERCHANT_PASSWORD:}") String merchant,
       @Value("${CARTPILOT_ADMIN_PASSWORD:}") String admin) {
@@ -38,6 +40,7 @@ class Auth implements WebMvcConfigurer, HandlerInterceptor {
     this.sessions = sessions;
     this.team = team;
     this.adminAccess = adminAccess;
+    this.risk = risk;
     this.demo = demo;
     this.merchantPass = merchant;
     this.adminPass = admin;
@@ -78,6 +81,13 @@ class Auth implements WebMvcConfigurer, HandlerInterceptor {
     if (Instant.parse(ses.s("expires")).isBefore(Instant.now())) throw denied();
     String owner = ses.s("owner");
     req.setAttribute("actor", owner);
+    if (side.equals("buyer")
+        && method.equals("POST")
+        && path.matches("flash-sales/[^/]+/(tokens|orders)")) {
+      String decision = risk.check(owner, ses.s("sid"), req.getRemoteAddr());
+      if (decision.equals("BLOCKED")) throw new Fault(403, "FLASH_BLOCKED", "此账号、设备或网络的抢购权限受限");
+      if (!decision.equals("OK")) throw new Fault(429, decision, "抢购请求过于频繁，请稍后重试");
+    }
     if (side.equals("admin")) {
       String scope = adminAccess.required(method, "/" + path);
       req.setAttribute("permission", scope);

@@ -26,7 +26,9 @@ class Reviews {
           String completed = o.s("completed_at");
           Instant deadline =
               completed.isBlank() ? null : Instant.parse(completed).plus(Duration.ofDays(15));
-          boolean reviewed = Boolean.TRUE.equals(line.get("reviewed"));
+          boolean reviewed =
+              Boolean.TRUE.equals(line.get("reviewed"))
+                  || db.find("review-claim", owner, item).isPresent();
           return d(
               "line",
               line,
@@ -69,10 +71,8 @@ class Reviews {
           if (!Boolean.TRUE.equals(eligible.get("allowed"))) throw Fault.conflict("订单行不可评价");
           var line = eligible.obj("line");
           var o = db.one("order", owner, eligible.s("order_no"));
-          var lines = o.rows("lines");
-          for (var l : lines) if (l.s("id").equals(item)) l.put("reviewed", true);
-          db.put("order", owner, o.s("order_no"), o.with("lines", lines));
           String id = id();
+          ReviewProjection.submit(db, owner, o.s("order_no"), line, id);
           String author =
               Boolean.TRUE.equals(b.get("anonymous"))
                   ? "匿名用户"

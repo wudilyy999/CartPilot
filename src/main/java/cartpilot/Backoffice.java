@@ -346,11 +346,14 @@ class Backoffice {
             o.obj("price")
                 .with(
                     "commission_cents",
-                    0,
+                    SettlementCycles.amount(o, "commission_cents"),
                     "platform_subsidy_cents",
-                    0,
+                    SettlementCycles.amount(o, "subsidy_cents"),
                     "settle_cents",
-                    o.n("pay_cents")));
+                    o.n("pay_cents")
+                        + SettlementCycles.amount(o, "subsidy_cents")
+                        - SettlementCycles.amount(o, "commission_cents")
+                        - SettlementCycles.amount(o, "refunded_cents")));
     out.remove("address");
     return out;
   }
@@ -372,7 +375,45 @@ class Backoffice {
 
   @GetMapping("/api/merchant/v1/orders/{no}")
   Doc order(@RequestAttribute String owner, @PathVariable String no) {
-    return merchantOrder(trade.one(db.one("order-owner", owner, no).s("owner"), no));
+    return detail(owner, trade.one(db.one("order-owner", owner, no).s("owner"), no));
+  }
+
+  private Doc detail(String shop, Doc order) {
+    return merchantOrder(order)
+        .with(
+            "notes",
+            notes(shop, order.s("order_no")),
+            "carriers",
+            List.of("顺丰速运", "中通快递", "京东物流", "圆通速递", "韵达快递", "EMS"));
+  }
+
+  private List<Doc> notes(String shop, String no) {
+    return db.find("merchant-order-notes", shop, no)
+        .map(row -> row.rows("notes"))
+        .orElseGet(ArrayList::new);
+  }
+
+  @PostMapping("/api/merchant/v1/orders/{no}/notes")
+  Doc addNote(
+      @RequestAttribute String owner,
+      @RequestAttribute String actor,
+      @PathVariable String no,
+      @RequestBody Doc body,
+      @RequestHeader("Idempotency-Key") String key) {
+    return db.once(
+        actor,
+        "order-note/" + owner + "/" + no,
+        key,
+        body,
+        () -> {
+          db.one("order-owner", owner, no);
+          var entries = notes(owner, no);
+          if (entries.size() >= 100) throw Fault.conflict("此单已达 100 条备注上限");
+          String author =
+              actor.equals(owner) ? "店主" : db.one("team-member", owner, actor).s("name");
+          entries.add(d("text", Shipping.text(body, "text", 200), "by", author, "time", now()));
+          return db.put("merchant-order-notes", owner, no, d("notes", entries));
+        });
   }
 
   @PostMapping("/api/merchant/v1/orders/{no}/receiver-reveal")
@@ -472,8 +513,17 @@ class Backoffice {
             "events",
             List.of(d("time", now(), "status", "已发货", "description", "商家已发货")));
     notify(who, "trade", "订单已发货", b.s("carrier"), "/orders/" + no);
-    return merchantOrder(
-        transition(who, o.with("shipment", shipment), "shipped", List.of("track", "confirm")));
+    return detail(
+        owner,
+        transition(
+            who,
+            o.with(
+                "shipment",
+                shipment,
+                "auto_confirm_at",
+                Instant.now().plus(Duration.ofDays(10)).toString()),
+            "shipped",
+            List.of("track", "confirm")));
   }
 
   @PostMapping("/api/merchant/v1/orders/shipments/batch")
@@ -579,26 +629,58 @@ class Backoffice {
         });
   }
 
-  @GetMapping("/api/{side:buyer|merchant}/v1/messages")
-  Doc messages(@RequestAttribute String owner, @RequestParam(defaultValue = "all") String type) {
+  private List<Doc> inbox(String owner, String actor) {
     var rows = db.list("message", owner);
+    if (owner.equals(actor)) return rows;
+    var receipts = new HashSet<String>();
+    for (var row : db.list("inbox-read", actor)) receipts.add(row.s("id"));
+    return rows.stream().map(row -> row.with("read", receipts.contains(row.s("id")))).toList();
+  }
+
+  @GetMapping("/api/{side:buyer|merchant}/v1/messages")
+  Doc messages(
+      @RequestAttribute String owner,
+      @RequestAttribute String actor,
+      @RequestParam(defaultValue = "all") String type) {
+    var rows = inbox(owner, actor);
     return items(rows.stream().filter(m -> type.equals("all") || type.equals(m.s("type"))).toList())
         .with("unread", rows.stream().filter(m -> !Boolean.TRUE.equals(m.get("read"))).count());
   }
 
   @PostMapping("/api/{side:buyer|merchant}/v1/messages/read")
-  Doc read(@RequestAttribute String owner, @RequestBody Doc b) {
+  Doc read(@RequestAttribute String owner, @RequestAttribute String actor, @RequestBody Doc body) {
     return db.write(
         () -> {
-          for (var m : db.list("message", owner))
-            if ((Boolean.TRUE.equals(b.get("all"))
-                    && (b.s("type").isBlank()
-                        || b.s("type").equals("all")
-                        || b.s("type").equals(m.s("type"))))
-                || ((List<?>) b.getOrDefault("ids", List.of())).contains(m.s("id")))
-              db.put("message", owner, m.s("id"), m.with("read", true));
-          return d("unread", messages(owner, "all").get("unread"));
+          for (var m : inbox(owner, actor))
+            if ((Boolean.TRUE.equals(body.get("all"))
+                    && (body.s("type").isBlank()
+                        || body.s("type").equals("all")
+                        || body.s("type").equals(m.s("type"))))
+                || ((List<?>) body.getOrDefault("ids", List.of())).contains(m.s("id"))) {
+              if (owner.equals(actor)) db.put("message", owner, m.s("id"), m.with("read", true));
+              else db.put("inbox-read", actor, m.s("id"), d("id", m.s("id"), "shop_id", owner));
+            }
+          return d("unread", messages(owner, actor, "all").get("unread"));
         });
+  }
+
+  @GetMapping("/api/admin/v1/merchants/{shop}/staff/{account}/messages/unread")
+  Doc unread(@PathVariable String shop, @PathVariable String account) {
+    cat.shop(shop);
+    String owner =
+        db.find("shop-owner", "platform", shop).map(row -> row.s("applicant")).orElse(shop);
+    boolean isOwner =
+        account.equals(owner)
+            || account.equals(shop)
+            || (shop.equals("s-voyage") && account.equals("merchant"));
+    if (!isOwner) db.one("team-member", shop, account);
+    return d(
+        "account_id",
+        account,
+        "scope",
+        "merchant_account",
+        "unread",
+        messages(shop, isOwner ? shop : account, "all").get("unread"));
   }
 
   @GetMapping("/api/merchant/v1/finance/account")
@@ -613,7 +695,11 @@ class Backoffice {
       if (marker.s("status").equals("settled")) settled.add(marker.s("order_no"));
     long pending = 0, available = 0;
     for (var o : orders) {
-      long amount = o.n("pay_cents") - ((Number) o.getOrDefault("refunded_cents", 0)).longValue();
+      long amount =
+          o.n("pay_cents")
+              + SettlementCycles.amount(o, "subsidy_cents")
+              - SettlementCycles.amount(o, "refunded_cents")
+              - SettlementCycles.amount(o, "commission_cents");
       if (o.s("status").equals("completed")
           && (!o.s("settlement_policy").equals("cycle") || settled.contains(o.s("order_no"))))
         available += amount;

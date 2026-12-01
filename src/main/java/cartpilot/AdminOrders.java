@@ -213,7 +213,7 @@ class AdminOrders {
             "shipping_cents",
             price.n("shipping_cents"),
             "commission_cents",
-            0,
+            SettlementCycles.amount(order, "commission_cents"),
             "timeline",
             order.rows("timeline"),
             "shipment",

@@ -101,6 +101,23 @@ class PlatformTest {
                                     "棉布收纳",
                                     "evidence",
                                     invalid ? "未提供的资料" : "棉布")))));
+            if (json(req.get("messages")).contains("白色棉布模型样本"))
+              m =
+                  d(
+                      "role",
+                      "assistant",
+                      "content",
+                      json(
+                          d(
+                              "suggestions",
+                              List.of(
+                                  d(
+                                      "field",
+                                      "attribute:材质",
+                                      "suggested",
+                                      "棉布",
+                                      "evidence",
+                                      "棉布")))));
             result = true;
           }
           if (req.rows("messages").stream()
@@ -354,8 +371,17 @@ class PlatformTest {
             "/checkout/sessions",
             t,
             d("source", "buy_now", "items", List.of(d("sku_id", sku, "quantity", 2))));
-    var placed =
-        ok("POST", "/orders", t, d("checkout_session_id", b.s("id"), "version", b.s("version")));
+    String category = catalog.catalogEntry(catalog.sku(sku).s("product_id")).s("category_id");
+    String commissioner = auth.token("admin", "ops").s("access_token");
+    String rules = "/categories/" + category + "/commission";
+    roleOk("admin", "PUT", rules, commissioner, d("rate_bp", 750, "reason", "验收下单费率"));
+    Doc placed;
+    try {
+      placed =
+          ok("POST", "/orders", t, d("checkout_session_id", b.s("id"), "version", b.s("version")));
+    } finally {
+      roleOk("admin", "PUT", rules, commissioner, d("rate_bp", 0, "reason", "恢复默认费率"));
+    }
     String no = placed.rows("orders").getFirst().s("order_no");
     ok("POST", "/trades/" + placed.s("trade_no") + "/payments", t, d("channel", "mockpay_wallet"));
     assertThrows(
@@ -423,6 +449,8 @@ class PlatformTest {
             .n("total"));
     var detail = roleOk("admin", "GET", "/orders/" + no, admin, null);
     assertEquals(2, detail.rows("lines").getFirst().n("quantity"));
+    int initialFee = CategoryAdmin.fee(detail.rows("lines").getFirst().n("pay_cents"), 750);
+    assertEquals(initialFee, detail.n("commission_cents"));
     assertFalse(json(detail).contains("演示路2号"));
     var paymentNo =
         db.one("trade", auth.sessions.access("buyer", t).s("owner"), placed.s("trade_no"))
@@ -533,7 +561,10 @@ class PlatformTest {
     returns.merchant(shop, as, "confirm-return", d("restock", true), id());
     assertEquals(stock + 1, catalog.sku(sku).n("stock"));
     assertEquals(
-        before - line.n("price_cents"),
+        before
+            - line.n("price_cents")
+            + initialFee
+            - CategoryAdmin.fee(line.n("pay_cents") - line.n("price_cents"), 750),
         ((Number) office.finance(shop).get("available_cents")).longValue());
   }
 
@@ -774,6 +805,40 @@ class PlatformTest {
     ok("POST", "/orders/" + no + "/confirm-receipt", token, d());
     var review = ok("POST", "/reviews", token, body);
     String rid = review.s("id");
+    String buyer = auth.sessions.access("buyer", token).s("owner");
+    var binding = db.one("review-claim", buyer, line.s("id"));
+    String delivery = binding.s("delivery_id");
+    assertTrue(
+        Boolean.TRUE.equals(
+            ok("GET", "/orders/" + no, token, null).rows("lines").getFirst().get("reviewed")));
+    var saved = db.one("review", "platform", rid);
+    db.del("review", "platform", rid);
+    for (int i = 0; i < 3; i++) {
+      db.sql.update("update order_outbox set due_ms=0 where event_id=?", delivery);
+      assertFalse(orderProjection.deliver(delivery));
+    }
+    db.put("review", "platform", rid, saved);
+    String admin = auth.token("admin", "ops").s("access_token"),
+        failures = "/ops/mq/order-review/" + rid + "/failures";
+    var refused = roleOk("admin", "GET", failures, admin, null).rows("items");
+    assertEquals(1, refused.size());
+    assertEquals(delivery, refused.getFirst().s("message_id"));
+    assertEquals(
+        404,
+        roleRequest(
+                "admin",
+                "POST",
+                "/ops/mq/order-review/unknown/failures/" + delivery + "/replay",
+                admin,
+                d("reason", "验收不匹配事件"))
+            .getStatusCode()
+            .value());
+    roleOk("admin", "POST", failures + "/" + delivery + "/replay", admin, d("reason", "评价主记录恢复"));
+    assertTrue(orderProjection.deliver(delivery));
+    assertTrue(orderProjection.deliver(delivery));
+    assertEquals(true, db.one("order", buyer, no).rows("lines").getFirst().get("reviewed"));
+    assertTrue(roleOk("admin", "GET", failures, admin, null).rows("items").isEmpty());
+
     String path = "/products/" + line.s("product_id") + "/reviews";
     assertFalse(
         ok("GET", path, null, null).rows("items").stream().anyMatch(r -> r.s("id").equals(rid)));
@@ -1246,6 +1311,217 @@ class PlatformTest {
   }
 
   @Test
+  void paymentBillReportsIndependentLedgerChannelAndAmountDifferences() {
+    String admin = auth.token("admin", "ops").s("access_token"), channel = "fixture_bill";
+    LocalDate day = LocalDate.of(2025, 3, 6);
+    String at = day.atStartOfDay(ShopAnalytics.ZONE).plusHours(12).toInstant().toString();
+    for (String id : List.of("bill-A", "bill-B", "bill-C")) {
+      db.put(
+          "payment",
+          "platform",
+          id,
+          d(
+              "payment_no",
+              id,
+              "trade_no",
+              "t-" + id,
+              "channel",
+              channel,
+              "channel_txn_no",
+              "c-" + id,
+              "amount_cents",
+              100,
+              "paid_at",
+              at));
+      db.put(
+          "payment-posting",
+          "platform",
+          id,
+          d(
+              "trade_no",
+              "t-" + id,
+              "channel",
+              channel,
+              "amount_cents",
+              id.equals("bill-C") ? 98 : 100));
+    }
+    var lines =
+        List.of(
+            d("payment_no", "bill-A", "channel_txn_no", "c-bill-A", "amount_cents", 100),
+            d("payment_no", "bill-C", "channel_txn_no", "unknown", "amount_cents", 99),
+            d("payment_no", "bill-D", "channel_txn_no", "extra", "amount_cents", 150));
+    var body = d("business_day", day.toString(), "channel", channel, "rows", lines);
+    String path = "/finance/payment-reconciliation";
+    var report = roleOk("admin", "POST", path, admin, body);
+    assertEquals(3, report.n("platform_count"));
+    assertEquals(3, report.n("channel_count"));
+    assertEquals(
+        List.of(
+            "platform_only",
+            "amount_mismatch",
+            "channel_txn_mismatch",
+            "ledger_mismatch",
+            "channel_only"),
+        report.rows("differences").stream().map(row -> row.s("kind")).toList());
+    assertEquals(
+        422,
+        roleRequest(
+                "admin",
+                "POST",
+                path,
+                admin,
+                body.with("rows", List.of(lines.getFirst(), lines.getFirst())))
+            .getStatusCode()
+            .value());
+    assertEquals(
+        422,
+        roleRequest(
+                "admin",
+                "POST",
+                path,
+                admin,
+                body.with("business_day", LocalDate.now(ShopAnalytics.ZONE).toString()))
+            .getStatusCode()
+            .value());
+  }
+
+  @Test
+  void platformCouponSplitsEveryCentAcrossShopsAndReversesFundingOnRefund() {
+    String admin = auth.token("admin", "ops").s("access_token"), buyer = login("13900001015");
+    var body =
+        d(
+            "title",
+            "跨店平台活动",
+            "kind",
+            "full_reduction",
+            "threshold_cents",
+            102,
+            "value",
+            101,
+            "total",
+            8,
+            "per_user_limit",
+            1,
+            "valid_from",
+            Instant.now().minusSeconds(30).toString(),
+            "valid_to",
+            Instant.now().plusSeconds(3600).toString());
+    var template = roleOk("admin", "POST", "/campaigns/coupons", admin, body);
+    String templateId = template.s("id"), claimPath = "/coupons/" + templateId + "/claims";
+    assertEquals(409, call("POST", claimPath, buyer, d(), id()).getStatusCode().value());
+    var recovered =
+        roleOk(
+            "admin",
+            "GET",
+            "/campaigns/operations/platform_coupon/" + template.s("operation_id"),
+            admin,
+            null);
+    assertEquals(templateId, recovered.s("id"));
+    assertEquals(true, recovered.get("can_activate"));
+    roleOk("admin", "POST", "/campaigns/coupons/" + templateId + "/activate", admin, d());
+    String coupon = ok("POST", claimPath, buyer, d()).s("id");
+    var skus = new LinkedHashMap<String, String>();
+    for (var product : catalog.products.values()) {
+      if (skus.containsKey(product.s("shop_id"))) continue;
+      for (var sku : product.rows("skus"))
+        if (sku.n("price_cents") >= 200 && catalog.sku(sku.s("id")).n("stock") >= 2) {
+          skus.put(product.s("shop_id"), sku.s("id"));
+          break;
+        }
+      if (skus.size() == 2) break;
+    }
+    assertEquals(2, skus.size());
+    var selectedShop = skus.keySet().iterator().next();
+    String merchant = auth.token("merchant", selectedShop).s("access_token");
+    var shopTemplate =
+        roleOk(
+            "merchant",
+            "POST",
+            "/coupons/templates",
+            merchant,
+            body.with("title", "叠加店铺券", "value", 1));
+    var shopCoupon = ok("POST", "/coupons/" + shopTemplate.s("id") + "/claims", buyer, d());
+    var before = new HashMap<String, Long>();
+    skus.keySet()
+        .forEach(
+            shop ->
+                before.put(shop, SettlementCycles.amount(office.finance(shop), "pending_cents")));
+    ok("POST", "/me/addresses", buyer, d("receiver", "测试收件人", "region", "北京", "detail", "测试地点"));
+    var checkout =
+        ok(
+            "POST",
+            "/checkout/sessions",
+            buyer,
+            d(
+                "source",
+                "buy_now",
+                "items",
+                skus.values().stream().map(sku -> d("sku_id", sku, "quantity", 1)).toList()));
+    var discounted =
+        ok(
+            "PATCH",
+            "/checkout/sessions/" + checkout.s("id"),
+            buyer,
+            d(
+                "version",
+                checkout.s("version"),
+                "platform_coupon_id",
+                coupon,
+                "shop_coupons",
+                d(selectedShop, shopCoupon.s("id"))));
+    assertEquals(
+        101, discounted.rows("shops").stream().mapToInt(g -> g.n("platform_discount_cents")).sum());
+    assertEquals(1, discounted.obj("price").n("shop_discount_cents"));
+    var placed =
+        ok(
+            "POST",
+            "/orders",
+            buyer,
+            d("checkout_session_id", checkout.s("id"), "version", discounted.s("version")));
+    assertEquals(
+        discounted.obj("price").n("payable_cents"),
+        placed.rows("orders").stream().mapToInt(r -> r.n("pay_cents")).sum());
+    ok(
+        "POST",
+        "/trades/" + placed.s("trade_no") + "/payments",
+        buyer,
+        d("channel", "mockpay_wallet"));
+    assertEquals(1, db.one("template", "platform", templateId).n("used"));
+    for (var row : placed.rows("orders")) {
+      var order = ok("GET", "/orders/" + row.s("order_no"), buyer, null);
+      String shop = order.obj("shop").s("id");
+      var line = order.rows("lines").getFirst();
+      assertEquals(
+          order.n("pay_cents") + order.n("subsidy_cents") - order.n("commission_cents"),
+          SettlementCycles.amount(office.finance(shop), "pending_cents") - before.get(shop));
+      assertEquals(
+          line.n("price_cents") - line.n("shop_discount_cents"),
+          line.n("pay_cents") + line.n("platform_discount_cents"));
+      var refund =
+          ok(
+              "POST",
+              "/aftersales",
+              buyer,
+              d(
+                  "order_item_id",
+                  line.s("id"),
+                  "type",
+                  "refund_only",
+                  "quantity",
+                  1,
+                  "reason",
+                  "活动验收",
+                  "amount_cents",
+                  line.n("pay_cents")));
+      returns.merchant(shop, refund.s("as_no"), "approve", d(), id());
+      assertEquals(
+          before.get(shop).longValue(),
+          SettlementCycles.amount(office.finance(shop), "pending_cents"));
+      assertEquals(0, ok("GET", "/orders/" + row.s("order_no"), buyer, null).n("subsidy_cents"));
+    }
+  }
+
+  @Test
   void couponMetricsCountPaymentAndReleaseUnpaidReservations() {
     String shop = "s-voyage",
         merchant = auth.token("merchant", shop).s("access_token"),
@@ -1523,6 +1799,134 @@ class PlatformTest {
     assertEquals("primary", roleOk("admin", "GET", query, admin, null).s("search_source"));
     roleOk(
         "admin", "PUT", "/ops/switches/order_index", admin, d("enabled", true, "reason", "恢复索引"));
+  }
+
+  @Test
+  void categoryTemplateValidatesMerchantDraftsWithoutChangingPublishedFields() throws Exception {
+    String admin = auth.token("admin", "ops").s("access_token"),
+        merchant = auth.token("merchant", "s-voyage").s("access_token");
+    var mid =
+        roleOk("admin", "POST", "/categories", admin, d("parent_id", "c-travel", "name", "旅行收纳"));
+    var leaf =
+        roleOk("admin", "POST", "/categories", admin, d("parent_id", mid.s("id"), "name", "棉布袋"));
+    String id = leaf.s("id"), route = "/categories/" + id + "/attributes";
+    roleOk(
+        "admin",
+        "PUT",
+        route,
+        admin,
+        d(
+            "items",
+            List.of(
+                d(
+                    "name",
+                    "材质",
+                    "input_type",
+                    "select",
+                    "required",
+                    true,
+                    "options",
+                    List.of("棉布", "帆布")))));
+    var suggestionTask =
+        roleOk(
+            "merchant",
+            "POST",
+            "/agent/product-drafts",
+            merchant,
+            d("title", "白色棉布模型样本", "category_id", id));
+    var done = awaitDraft(merchant, suggestionTask.s("task_id"));
+    assertEquals("succeeded", done.s("status"));
+    var suggestion = done.rows("suggestions").getFirst();
+    assertEquals("attribute:材质", suggestion.s("field"));
+    assertEquals("棉布", suggestion.s("suggested"));
+    var draft =
+        d(
+            "title",
+            "白色收纳袋",
+            "category_id",
+            id,
+            "images",
+            List.of("travel-set"),
+            "spec_dims",
+            List.of(),
+            "skus",
+            List.of(d("spec", d(), "price_cents", 100, "stock", 3)),
+            "shipping_template_id",
+            "default");
+    assertEquals(
+        422, roleRequest("merchant", "POST", "/products", merchant, draft).getStatusCode().value());
+    assertEquals(
+        422,
+        roleRequest(
+                "merchant",
+                "POST",
+                "/products",
+                merchant,
+                draft.with("attributes", d("材质", "无效选项")))
+            .getStatusCode()
+            .value());
+    assertEquals(
+        "棉布",
+        roleOk("merchant", "POST", "/products", merchant, draft.with("attributes", d("材质", "棉布")))
+            .obj("attributes")
+            .s("材质"));
+    assertEquals(
+        409,
+        roleRequest(
+                "admin", "POST", "/categories", admin, d("parent_id", mid.s("id"), "name", "棉布袋"))
+            .getStatusCode()
+            .value());
+    assertEquals(
+        422,
+        roleRequest("admin", "POST", "/categories", admin, d("parent_id", id, "name", "四级类目"))
+            .getStatusCode()
+            .value());
+  }
+
+  @Test
+  void flashAdmissionUsesOperationalLimitsAndAuditedRiskDecisions() {
+    String admin = auth.token("admin", "ops").s("access_token"), buyer = login("13900001014");
+    String user = auth.sessions.access("buyer", buyer).s("owner"),
+        gate = "/flash-sales/fixture/tokens";
+    String rule = "/risk/rules/flash_user_frequency", limit = "/ops/rate-limits/flash_checkout";
+    var policy = d("enabled", true, "threshold", 1);
+    try {
+      roleOk("admin", "PUT", rule, admin, policy);
+      assertEquals(404, call("POST", gate, buyer, d(), id()).getStatusCode().value());
+      assertEquals(429, call("POST", gate, buyer, d(), id()).getStatusCode().value());
+      var event =
+          roleOk("admin", "GET", "/risk/events?type=flash_script", admin, null)
+              .rows("items")
+              .stream()
+              .filter(e -> user.equals(e.s("subject")))
+              .findFirst()
+              .orElseThrow();
+      var block =
+          roleOk(
+              "admin",
+              "POST",
+              "/risk/blocklist",
+              admin,
+              d("kind", "user", "value", user, "reason", "验收限制", "event_id", event.s("id")));
+      assertEquals(403, call("POST", gate, buyer, d(), id()).getStatusCode().value());
+      assertEquals(
+          409,
+          roleRequest(
+                  "admin",
+                  "POST",
+                  "/risk/events/" + event.s("id") + "/dismiss",
+                  admin,
+                  d("reason", "状态已更新"))
+              .getStatusCode()
+              .value());
+      roleOk("admin", "DELETE", "/risk/blocklist/" + block.s("id"), admin, null);
+      roleOk("admin", "PUT", rule, admin, policy.with("enabled", false));
+      roleOk("admin", "PUT", limit, admin, d("limit", 1, "reason", "验收网关阈值"));
+      assertEquals("RATE_LIMITED", call("POST", gate, buyer, d(), id()).getBody().s("code"));
+    } finally {
+      roleOk("admin", "PUT", rule, admin, policy.with("threshold", 60));
+      roleOk("admin", "PUT", limit, admin, d("limit", 120, "reason", "恢复默认"));
+    }
   }
 
   @Test

@@ -83,13 +83,35 @@ class FinancialHistory {
       String at = settled == null ? "" : settled.s("at");
       if (!order.s("settlement_policy").equals("cycle") && order.s("status").equals("completed"))
         at = order.s("completed_at");
-      long transfer = pay;
+      long fee = SettlementCycles.amount(order, "commission_original_cents");
+      entry(entries, order.s("paid_at"), "commission", "pending", no, -fee, "下单费率计提佣金");
+      long subsidy = SettlementCycles.amount(order, "subsidy_original_cents");
+      entry(entries, order.s("paid_at"), "subsidy", "pending", no, subsidy, "平台活动补贴");
+      long transfer = pay + subsidy - fee;
       for (var refund : refunds.getOrDefault(no, List.of())) {
         String refundedAt = refund.rows("logs").getLast().s("time");
         boolean beforeSettlement =
             at.isBlank() || Instant.parse(refundedAt).isBefore(Instant.parse(at));
         int cents = refund.n("amount_cents");
-        if (beforeSettlement) transfer -= cents;
+        long returnedFee = SettlementCycles.amount(refund, "commission_return_cents");
+        long returnedSubsidy = SettlementCycles.amount(refund, "subsidy_return_cents");
+        entry(
+            entries,
+            refundedAt,
+            "subsidy",
+            beforeSettlement ? "pending" : "available",
+            refund.s("as_no"),
+            -returnedSubsidy,
+            "退回平台补贴");
+        if (beforeSettlement) transfer -= cents + returnedSubsidy - returnedFee;
+        entry(
+            entries,
+            refundedAt,
+            "commission",
+            beforeSettlement ? "pending" : "available",
+            refund.s("as_no"),
+            returnedFee,
+            "退款冲回佣金");
         entry(
             entries,
             refundedAt,

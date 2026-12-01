@@ -27,7 +27,7 @@ class Marketing {
   }
 
   boolean active(Doc t) {
-    return !t.s("status").equals("stopped")
+    return t.s("status").equals("active")
         && !time(t.s("valid_from")).isAfter(Instant.now())
         && time(t.s("valid_to")).isAfter(Instant.now());
   }
@@ -207,6 +207,7 @@ class Marketing {
     var remarks = patch.containsKey("remarks") ? patch.obj("remarks") : d();
     int off = 0;
     int freight = 0;
+    var wallet = db.list("coupon", owner);
     for (var g : ss) {
       int fee = shipping.fee(g, session.obj("address"));
       g.put("shipping_cents", fee);
@@ -215,7 +216,7 @@ class Marketing {
       String selected = choices.containsKey(shop) ? choices.s(shop) : g.s("selected_coupon_id");
       var available = new ArrayList<Doc>();
       int reduction = 0;
-      for (var c : db.list("coupon", owner)) {
+      for (var c : wallet) {
         int n = discount(c, g);
         if (n > 0) {
           available.add(
@@ -241,18 +242,88 @@ class Marketing {
       }
       off = Math.addExact(off, reduction);
     }
-    var p = session.obj("price");
+    var price = session.obj("price");
+    int base = price.n("items_cents") - off;
+    String selected =
+        patch.containsKey("platform_coupon_id")
+            ? patch.s("platform_coupon_id")
+            : session.s("selected_platform_coupon_id");
+    int subsidy = 0;
+    var available = new ArrayList<Doc>();
+    for (var coupon : wallet) {
+      int reduction = platformReduction(coupon, base);
+      if (reduction > 0) {
+        available.add(
+            d(
+                "id",
+                coupon.s("id"),
+                "title",
+                coupon.obj("template").s("title"),
+                "discount_cents",
+                reduction,
+                "applicable",
+                true));
+        if (selected.equals(coupon.s("id"))) subsidy = reduction;
+      }
+    }
+    if (!selected.isBlank() && subsidy == 0) throw Fault.conflict("平台券已失效");
+    int remaining = subsidy, weight = base;
+    for (var group : ss) {
+      int eligible = group.n("subtotal_cents") - group.n("reduction"),
+          share = allocate(remaining, eligible, weight);
+      group.put("platform_discount_cents", share);
+      remaining -= share;
+      weight -= eligible;
+    }
     return session.with(
         "shops",
         ss,
+        "platform_coupons",
+        available,
+        "selected_platform_coupon_id",
+        selected,
         "price",
-        p.with(
+        price.with(
             "shop_discount_cents",
             off,
+            "platform_discount_cents",
+            subsidy,
             "shipping_cents",
             freight,
             "payable_cents",
-            Math.addExact(p.n("items_cents") - off, freight)));
+            Math.addExact(base - subsidy, freight)));
+  }
+
+  static int allocate(int remaining, int part, int total) {
+    return total == 0 ? 0 : (int) ((long) remaining * part / total);
+  }
+
+  int platformReduction(Doc coupon, int base) {
+    var t = coupon.obj("template");
+    if (!t.s("issuer").equals("platform")
+        || !coupon.s("status").equals("unused")
+        || !time(coupon.s("expires_at")).isAfter(Instant.now())
+        || base < t.n("threshold_cents")) return 0;
+    if (t.s("kind").equals("full_reduction")) return Math.min(base, t.n("value"));
+    int off = (int) ((long) base * (1000 - t.n("rate_permille")) / 1000),
+        cap = t.n("max_discount_cents");
+    return cap > 0 ? Math.min(off, cap) : off;
+  }
+
+  void lockPlatform(String owner, Doc checkout, String trade) {
+    String id = checkout.s("selected_platform_coupon_id");
+    if (id.isEmpty()) return;
+    var price = checkout.obj("price");
+    var coupon = db.one("coupon", owner, id);
+    int reduction =
+        platformReduction(coupon, price.n("items_cents") - price.n("shop_discount_cents"));
+    if (reduction <= 0 || price.n("platform_discount_cents") != reduction)
+      throw Fault.conflict("请重新选择平台券");
+    db.put(
+        "coupon",
+        owner,
+        id,
+        coupon.with("status", "locked", "trade_no", trade, "discount_cents", reduction));
   }
 
   void use(String owner, Doc g, String trade) {

@@ -44,6 +44,9 @@ class FlashSales {
               || !deadline.isBefore(at(b, "starts_at"))
               || !at(b, "starts_at").isBefore(at(b, "ends_at"))) throw Fault.bad("场次时间");
           String id = id();
+          if (db.find("campaign-op", "flash_session", key).isPresent())
+            throw Fault.conflict("创建请求号已使用");
+          db.put("campaign-op", "flash_session", key, d("id", id));
           return db.put(
               "flash-session",
               "platform",
@@ -382,6 +385,8 @@ class FlashSales {
           var lines = List.of(line);
           String cid = id();
           var groups = trade.groups(lines).stream().map(g -> g.with("reduction", 0)).toList();
+          db.find("address-phone", owner, addr.s("id"))
+              .ifPresent(phone -> db.put("checkout-phone", owner, cid, phone));
           db.put(
               "checkout",
               owner,
@@ -414,6 +419,50 @@ class FlashSales {
               owner,
               rid,
               d("reservation_id", rid, "status", "created", "trade_no", order.s("trade_no")));
+        });
+  }
+
+  @PostMapping("/api/admin/v1/flash-sales/activities/{id}/reconcile")
+  Doc reconcile(
+      @RequestAttribute String owner,
+      @PathVariable String id,
+      @RequestHeader("Idempotency-Key") String key) {
+    return db.once(
+        owner,
+        "flash-reconcile/" + id,
+        key,
+        d(),
+        () -> {
+          var item = db.one("flash-item", "platform", id);
+          if (!item.s("status").equals("approved")) throw Fault.conflict("活动未通过审核");
+          var session = db.one("flash-session", "platform", item.s("session_id"));
+          int occupied = 0, pending = 0;
+          for (var order : office.shopOrders(item.s("shop_id")))
+            if (!order.s("status").equals("closed"))
+              for (var line : order.rows("lines"))
+                if (id.equals(line.s("flash_item"))) {
+                  occupied += line.n("quantity");
+                  if (order.s("status").equals("pending_payment")) pending += line.n("quantity");
+                }
+          int expected =
+              Boolean.TRUE.equals(session.get("released")) ? 0 : item.n("quantity") - occupied;
+          if (expected < 0) throw Fault.conflict("已下单数量超过活动分配库存");
+          int previous = item.n("remaining");
+          if (previous != expected)
+            db.put("flash-item", "platform", id, item.with("remaining", expected));
+          return d(
+              "activity_sku_id",
+              id,
+              "status",
+              item.s("status"),
+              "remaining",
+              expected,
+              "pending",
+              pending,
+              "previous_remaining",
+              previous,
+              "corrected",
+              previous != expected);
         });
   }
 

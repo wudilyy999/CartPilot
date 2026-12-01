@@ -111,6 +111,8 @@ class OrderProjection {
             if (event == null) return true;
             String buyer = event.s("buyer"), no = event.s("no");
             var order = db.one("order", buyer, no);
+            var review = db.find("review-delivery", "platform", id);
+            if (review.isPresent()) order = ReviewProjection.apply(db, buyer, order, review.get());
             String summary = json(AdminOrders.row(order)), shop = order.obj("shop").s("id");
             long created = Instant.parse(order.s("created_at")).toEpochMilli();
             int changed =
@@ -164,6 +166,8 @@ class OrderProjection {
                   id);
             else {
               String letter = id();
+              var review = db.find("review-delivery", "platform", id);
+              String topic = review.isPresent() ? ReviewProjection.TOPIC : TOPIC;
               db.sql.update(
                   "update order_outbox set delivery_state='dead',attempts=?,letter_id=? where"
                       + " event_id=?",
@@ -180,13 +184,17 @@ class OrderProjection {
                       "delivery_id",
                       id,
                       "topic",
-                      TOPIC,
+                      topic,
                       "group",
                       GROUP,
                       "event_type",
-                      TOPIC,
+                      topic,
                       "key",
                       event.s("no"),
+                      "review_id",
+                      review.map(r -> r.s("review_id")).orElse(""),
+                      "witness",
+                      review.map(r -> r.s("witness")).orElse(""),
                       "attempts",
                       attempts,
                       "last_error",
@@ -347,7 +355,7 @@ class OrderProjection {
   @GetMapping("/mq/dead-letters/{id}")
   Doc letter(@PathVariable String id) {
     var item = db.one("dead-letter", "platform", id);
-    return item.with("payload", json(d("order_no", item.s("key"), "event_type", TOPIC)));
+    return item.with("payload", json(d("order_no", item.s("key"), "event_type", item.s("topic"))));
   }
 
   @PostMapping("/mq/dead-letters/{id}/{action:replay|discard}")
@@ -364,33 +372,35 @@ class OrderProjection {
         "dead-letter/" + id + "/" + action,
         key,
         body,
-        () -> {
-          var letter = db.one("dead-letter", "platform", id);
-          if (!letter.s("status").equals("open")) throw Fault.conflict("死信已处理");
-          boolean replay = action.equals("replay");
-          int changed =
-              db.sql.update(
-                  "update order_outbox set"
-                      + " delivery_state=?,attempts=0,first_failure_ms=null,due_ms=? where"
-                      + " event_id=? and letter_id=? and delivery_state='dead'",
-                  replay ? "pending" : "discarded",
-                  System.currentTimeMillis(),
-                  letter.s("delivery_id"),
-                  id);
-          if (changed != 1) throw Fault.conflict("投递状态已变化");
-          return db.put(
-              "dead-letter",
-              "platform",
-              id,
-              letter.with(
-                  "status",
-                  replay ? "replayed" : "discarded",
-                  "reason",
-                  reason,
-                  "handled_by",
-                  owner,
-                  "handled_at",
-                  now()));
-        });
+        () -> resolve(owner, id, action, reason));
+  }
+
+  Doc resolve(String owner, String id, String action, String reason) {
+    var letter = db.one("dead-letter", "platform", id);
+    if (!letter.s("status").equals("open")) throw Fault.conflict("死信已处理");
+    boolean replay = action.equals("replay");
+    int changed =
+        db.sql.update(
+            "update order_outbox set"
+                + " delivery_state=?,attempts=0,first_failure_ms=null,due_ms=? where"
+                + " event_id=? and letter_id=? and delivery_state='dead'",
+            replay ? "pending" : "discarded",
+            System.currentTimeMillis(),
+            letter.s("delivery_id"),
+            id);
+    if (changed != 1) throw Fault.conflict("投递状态已变化");
+    return db.put(
+        "dead-letter",
+        "platform",
+        id,
+        letter.with(
+            "status",
+            replay ? "replayed" : "discarded",
+            "reason",
+            reason,
+            "handled_by",
+            owner,
+            "handled_at",
+            now()));
   }
 }

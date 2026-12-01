@@ -66,6 +66,8 @@ class RouteInventoryTest {
     Files.createDirectories(target.getParent());
     Files.write(target, report);
     assertEquals(Set.of("buyer", "merchant", "admin"), mapped.keySet());
+    assertEquals(Map.of("buyer", 98, "merchant", 94, "admin", 100), total);
+    assertEquals(total, mapped, "已迁移路由发生回退，见 " + target);
     System.out.println(
         "Gateway inventory, mapped=" + mapped + ", upstream=" + total + ", report=" + target);
   }

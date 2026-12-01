@@ -105,6 +105,12 @@ class Withdrawals {
         size);
   }
 
+  @GetMapping("/api/admin/v1/finance/withdrawals/operations/{requestId}")
+  Doc reviewed(@PathVariable String requestId) {
+    var ref = db.one("withdraw-review", "platform", requestId);
+    return db.one("withdrawal", ref.s("shop_id"), ref.s("id"));
+  }
+
   @PostMapping("/api/admin/v1/finance/withdrawals/{id}/decision")
   Doc decide(
       @PathVariable String id, @RequestBody Doc b, @RequestHeader("Idempotency-Key") String key) {
@@ -135,6 +141,9 @@ class Withdrawals {
                 case "reject" -> w.with("status", "rejected", "reason", b.need("reason"));
                 default -> throw Fault.bad("decision");
               };
+          if (db.find("withdraw-review", "platform", key).isPresent())
+            throw Fault.conflict("审核请求号已占用");
+          db.put("withdraw-review", "platform", key, d("shop_id", w.s("shop_id"), "id", id));
           office.notify(w.s("shop_id"), "system", "提现状态更新", reviewed.s("status"), "/finance");
           return db.put("withdrawal", w.s("shop_id"), id, reviewed.with("reviewed_at", now()));
         });

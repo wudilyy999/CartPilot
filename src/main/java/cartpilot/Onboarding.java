@@ -123,7 +123,7 @@ class Onboarding {
     if (!a.need("contact_phone").matches("1[0-9]{10}")) throw Fault.bad("contact_phone");
     if (b.containsKey("categories")) {
       var cats = ids(b, "categories", 100);
-      if (!catalog.cats.keySet().containsAll(cats)) throw Fault.bad("categories");
+      if (!CategoryAdmin.index(catalog).keySet().containsAll(cats)) throw Fault.bad("categories");
       a.put("categories", cats);
     }
     if (b.containsKey("license_images")) {

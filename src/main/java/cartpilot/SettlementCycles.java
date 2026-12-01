@@ -32,11 +32,13 @@ class SettlementCycles {
         "pay_cents",
         gross,
         "commission_cents",
-        0,
+        amount(order, "commission_cents"),
         "refund_cents",
         refund,
+        "subsidy_cents",
+        amount(order, "subsidy_cents"),
         "settle_cents",
-        gross - refund);
+        gross + amount(order, "subsidy_cents") - refund - amount(order, "commission_cents"));
   }
 
   static Doc brief(Doc cycle) {
@@ -75,6 +77,8 @@ class SettlementCycles {
           if (lines.isEmpty()) throw Fault.conflict("没有可纳入结算的已完成订单");
           long gross = lines.stream().mapToLong(row -> amount(row, "pay_cents")).sum(),
               refund = lines.stream().mapToLong(row -> amount(row, "refund_cents")).sum();
+          long commission = lines.stream().mapToLong(row -> amount(row, "commission_cents")).sum();
+          long subsidy = lines.stream().mapToLong(row -> amount(row, "subsidy_cents")).sum();
           var dates =
               lines.stream().map(row -> ShopAnalytics.day(row.s("completed_at"))).sorted().toList();
           String id = id();
@@ -93,11 +97,11 @@ class SettlementCycles {
                   "refund_cents",
                   refund,
                   "commission_cents",
-                  0,
+                  commission,
                   "subsidy_cents",
-                  0,
+                  subsidy,
                   "net_cents",
-                  gross - refund,
+                  gross + subsidy - refund - commission,
                   "status",
                   "pending_review",
                   "created_at",
@@ -244,7 +248,7 @@ class SettlementCycles {
     var cycle = db.one("settlement-cycle", owner, id);
     var text =
         new StringBuilder(
-            "\ufefforder_no,pay_cents,commission_cents,refund_cents,settle_cents\r\n");
+            "\ufefforder_no,pay_cents,commission_cents,refund_cents,subsidy_cents,settle_cents\r\n");
     for (var row : cycle.rows("lines"))
       text.append(
               String.join(
@@ -253,6 +257,7 @@ class SettlementCycles {
                   row.s("pay_cents"),
                   row.s("commission_cents"),
                   row.s("refund_cents"),
+                  String.valueOf(amount(row, "subsidy_cents")),
                   row.s("settle_cents")))
           .append("\r\n");
     return ResponseEntity.ok()
