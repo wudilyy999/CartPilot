@@ -529,6 +529,64 @@ class PlatformTest {
     }
   }
 
+  @Test
+  void quoteAndCheckoutShareSkuAdmissionAndCartSpecCollisionsPreserveBothRows() {
+    String token = login("13900001834"), first = "P1001-S1", second = "P1001-S2";
+    String buyer = auth.sessions.access("buyer", token).s("owner");
+    int stock = catalog.sku(first).n("stock");
+    var one = d("sku_id", first, "quantity", 1);
+    var two = d("sku_id", second, "quantity", 2);
+    try {
+      db.sql.update("update inventory set stock=2 where sku=?", first);
+      for (String path : List.of("/pricing/quote", "/checkout/sessions")) {
+        for (Object invalid :
+            List.of(
+                List.of(one, one),
+                List.of(),
+                Collections.nCopies(51, one),
+                Arrays.asList(one, null),
+                "invalid")) {
+          var response = call("POST", path, token, d("source", "buy_now", "items", invalid), id());
+          assertEquals(422, response.getStatusCode().value(), path + ": " + invalid);
+        }
+        assertEquals(
+            409,
+            call(
+                    "POST",
+                    path,
+                    token,
+                    d("source", "buy_now", "items", List.of(one.with("quantity", 3))),
+                    id())
+                .getStatusCode()
+                .value());
+      }
+      assertTrue(db.list("checkout", buyer).isEmpty());
+      var buy = d("source", "buy_now", "items", List.of(one, two));
+      var quote = ok("POST", "/pricing/quote", token, buy);
+      var session = ok("POST", "/checkout/sessions", token, buy);
+      assertEquals(quote.obj("price").n("items_cents"), session.obj("price").n("items_cents"));
+      assertEquals(2, session.rows("shops").getFirst().rows("lines").size());
+      ok("POST", "/cart/items", token, one);
+      ok("POST", "/cart/items", token, two);
+      assertEquals(
+          409,
+          call("PATCH", "/cart/items/" + first, token, d("sku_id", second), id())
+              .getStatusCode()
+              .value());
+      assertEquals(1, db.one("cart", buyer, first).n("quantity"));
+      assertEquals(2, db.one("cart", buyer, second).n("quantity"));
+      db.sql.update("update inventory set stock=0 where sku=?", first);
+      assertEquals(
+          409,
+          call("POST", "/checkout/sessions", token, d("source", "cart"), id())
+              .getStatusCode()
+              .value());
+      assertEquals(1, db.list("checkout", buyer).size());
+    } finally {
+      db.sql.update("update inventory set stock=? where sku=?", stock, first);
+    }
+  }
+
   record Contender(int number, String buyer, String token, String key, Doc body) {}
 
   record Submission(Contender contender, int attempt, int status, Doc result, long elapsedMicros) {}

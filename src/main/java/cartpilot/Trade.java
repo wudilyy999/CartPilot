@@ -283,15 +283,34 @@ class Trade {
         });
   }
 
+  static final int MAX_CHECKOUT_ITEMS = 50;
+
   List<Doc> requested(Doc b) {
-    return b.rows("items").stream()
-        .map(l -> line(l.need("sku_id"), l.n("quantity"), true))
-        .toList();
+    if (!(b.get("items") instanceof List<?> items)
+        || items.isEmpty()
+        || items.size() > MAX_CHECKOUT_ITEMS) throw Fault.bad("items");
+    var unique = new LinkedHashMap<String, Integer>();
+    for (var item : items) {
+      if (!(item instanceof Map<?, ?>)) throw Fault.bad("items");
+      var row = Doc.JSON.convertValue(item, Doc.class);
+      String sku = row.need("sku_id");
+      int qty = row.n("quantity");
+      if (qty < 1 || qty > 99 || unique.putIfAbsent(sku, qty) != null) throw Fault.bad("items");
+    }
+    return unique.entrySet().stream().map(e -> line(e.getKey(), e.getValue(), true)).toList();
+  }
+
+  void checkAvailability(List<Doc> lines) {
+    if (lines.isEmpty() || lines.size() > MAX_CHECKOUT_ITEMS) throw Fault.bad("items");
+    for (var line : lines)
+      if (line.n("quantity") > line.n("max_quantity")) throw Fault.conflict("商品已下架或库存不足");
   }
 
   @PostMapping("/pricing/quote")
   Doc quote(@RequestBody Doc b) {
-    var p = price(requested(b));
+    var lines = requested(b);
+    checkAvailability(lines);
+    var p = price(lines);
     return d("price", p, "after_coupon_cents", p.n("payable_cents"));
   }
 
@@ -314,7 +333,7 @@ class Trade {
                       .filter(l -> Boolean.TRUE.equals(l.get("selected")))
                       .toList()
                   : requested(b);
-          if (lines.isEmpty() || lines.size() > 100) throw Fault.bad("items");
+          checkAvailability(lines);
           String id = id();
           var session =
               d(
