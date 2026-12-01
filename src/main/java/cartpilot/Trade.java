@@ -417,14 +417,11 @@ class Trade {
           for (var g : s.rows("shops")) {
             if (g.n("shipping_cents") != marketing.shipping.fee(g, s.obj("address")))
               throw Fault.conflict("运费已变化，请重新结算");
-            marketing.use(owner, g, trade);
-            int remOff = g.n("reduction"), remBase = g.n("subtotal_cents");
-            int platform = ((Number) g.getOrDefault("platform_discount_cents", 0)).intValue(),
-                remPlatform = platform,
-                remSellerBase = remBase - remOff;
+            var scope = marketing.lockShopCoupon(owner, g, trade);
+            int platform = g.n("platform_discount_cents");
             String no = id();
             var lines = new ArrayList<Doc>();
-            for (var l : g.rows("lines")) {
+            for (var l : Marketing.pricedLines(g, scope)) {
               var product = cat.catalogEntry(l.s("product_id"));
               int rate = categories.get(product.s("category_id")).n("commission_rate_bp");
               if (!cat.sellableSku(product, l.s("sku_id"))) throw Fault.conflict("商品已下架");
@@ -437,13 +434,6 @@ class Trade {
                           l.n("quantity"))
                       != 1) throw Fault.conflict("价格或库存已变更");
               int gross = total(List.of(l));
-              int allocated = remBase == 0 ? 0 : (int) ((long) remOff * gross / remBase);
-              int sellerGross = gross - allocated,
-                  subsidy = Marketing.allocate(remPlatform, sellerGross, remSellerBase);
-              remPlatform -= subsidy;
-              remSellerBase -= sellerGross;
-              remOff -= allocated;
-              remBase -= gross;
               lines.add(
                   l.with(
                       "id",
@@ -451,15 +441,7 @@ class Trade {
                       "commission_rate_bp",
                       rate,
                       "commission_cents",
-                      CategoryAdmin.fee(gross - allocated, rate),
-                      "shop_discount_cents",
-                      allocated,
-                      "platform_discount_cents",
-                      subsidy,
-                      "discount_cents",
-                      allocated + subsidy,
-                      "pay_cents",
-                      sellerGross - subsidy,
+                      CategoryAdmin.fee(gross - l.n("shop_discount_cents"), rate),
                       "refundable",
                       false,
                       "reviewed",

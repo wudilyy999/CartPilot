@@ -208,6 +208,7 @@ class Marketing {
     int off = 0;
     int freight = 0;
     var wallet = db.list("coupon", owner);
+    var scopes = new HashMap<String, List<?>>();
     for (var g : ss) {
       int fee = shipping.fee(g, session.obj("address"));
       g.put("shipping_cents", fee);
@@ -229,7 +230,10 @@ class Marketing {
                   true,
                   "discount_cents",
                   n));
-          if (c.s("id").equals(selected)) reduction = n;
+          if (c.s("id").equals(selected)) {
+            reduction = n;
+            scopes.put(shop, (List<?>) c.obj("template").get("product_ids"));
+          }
         }
       }
       if (!selected.isEmpty() && reduction == 0) throw Fault.conflict("所选券已失效");
@@ -272,6 +276,8 @@ class Marketing {
       int eligible = group.n("subtotal_cents") - group.n("reduction"),
           share = allocate(remaining, eligible, weight);
       group.put("platform_discount_cents", share);
+      group.put(
+          "lines", pricedLines(group, scopes.getOrDefault(group.obj("shop").s("id"), List.of())));
       remaining -= share;
       weight -= eligible;
     }
@@ -292,6 +298,42 @@ class Marketing {
             freight,
             "payable_cents",
             Trade.transactionCents((long) base - subsidy + freight)));
+  }
+
+  // 店铺券仅按适用商品金额分摊，再按各行扣除店铺优惠后的金额分摊平台补贴。
+  static List<Doc> pricedLines(Doc group, List<?> scope) {
+    var lines = group.rows("lines");
+    int eligibleRemaining =
+        Trade.transactionCents(
+            Trade.cartTotal(
+                lines.stream()
+                    .filter(l -> scope.isEmpty() || scope.contains(l.s("product_id")))
+                    .toList()));
+    int shopRemaining = group.n("reduction"),
+        platformRemaining = group.n("platform_discount_cents");
+    int sellerRemaining = group.n("subtotal_cents") - shopRemaining;
+    var priced = new ArrayList<Doc>();
+    for (var line : lines) {
+      int gross = Trade.transactionCents((long) line.n("price_cents") * line.n("quantity"));
+      int eligible = scope.isEmpty() || scope.contains(line.s("product_id")) ? gross : 0;
+      int shop = allocate(shopRemaining, eligible, eligibleRemaining);
+      int seller = gross - shop, platform = allocate(platformRemaining, seller, sellerRemaining);
+      eligibleRemaining -= eligible;
+      shopRemaining -= shop;
+      sellerRemaining -= seller;
+      platformRemaining -= platform;
+      priced.add(
+          line.with(
+              "shop_discount_cents",
+              shop,
+              "platform_discount_cents",
+              platform,
+              "discount_cents",
+              shop + platform,
+              "pay_cents",
+              seller - platform));
+    }
+    return priced;
   }
 
   static int allocate(int remaining, int part, int total) {
@@ -326,8 +368,8 @@ class Marketing {
         coupon.with("status", "locked", "trade_no", trade, "discount_cents", reduction));
   }
 
-  void use(String owner, Doc g, String trade) {
-    if (g.s("selected_coupon_id").isBlank()) return;
+  List<?> lockShopCoupon(String owner, Doc g, String trade) {
+    if (g.s("selected_coupon_id").isBlank()) return List.of();
     var c = db.one("coupon", owner, g.s("selected_coupon_id"));
     if (discount(c, g) != g.n("reduction")) throw Fault.conflict("所选券已失效");
     db.put(
@@ -335,6 +377,7 @@ class Marketing {
         owner,
         c.s("id"),
         c.with("status", "locked", "trade_no", trade, "discount_cents", g.n("reduction")));
+    return (List<?>) c.obj("template").get("product_ids");
   }
 
   private void changeBucket(String template, LocalDate day, String field, long delta) {

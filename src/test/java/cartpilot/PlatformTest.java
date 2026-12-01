@@ -2005,6 +2005,117 @@ class PlatformTest {
   }
 
   @Test
+  void productScopedCouponOnlyReducesEligibleRefundableLines() {
+    String shop = "s-voyage",
+        merchant = auth.token("merchant", shop).s("access_token"),
+        buyer = login("13900001835");
+    var other =
+        catalog.assortment(true).stream()
+            .filter(p -> p.s("shop_id").equals(shop) && !p.s("id").equals("P1001"))
+            .flatMap(p -> p.rows("skus").stream())
+            .map(s -> catalog.sku(s.s("id")))
+            .filter(s -> s.n("stock") > 0)
+            .findFirst()
+            .orElseThrow();
+    var template =
+        roleOk(
+            "merchant",
+            "POST",
+            "/coupons/templates",
+            merchant,
+            d(
+                "title",
+                "旅行套装专享",
+                "kind",
+                "full_reduction",
+                "value",
+                101,
+                "threshold_cents",
+                102,
+                "total",
+                10,
+                "per_user_limit",
+                1,
+                "valid_from",
+                Instant.now().minusSeconds(60).toString(),
+                "valid_to",
+                Instant.now().plusSeconds(600).toString(),
+                "product_ids",
+                List.of("P1001")));
+    var coupon = ok("POST", "/coupons/" + template.s("id") + "/claims", buyer, d());
+    ok("POST", "/me/addresses", buyer, d("receiver", "验收", "region", "北京", "detail", "测试地址"));
+    var checkout =
+        ok(
+            "POST",
+            "/checkout/sessions",
+            buyer,
+            d(
+                "source",
+                "buy_now",
+                "items",
+                List.of(
+                    d("sku_id", "P1001-S1", "quantity", 1),
+                    d("sku_id", other.s("id"), "quantity", 1),
+                    d("sku_id", "P1001-S2", "quantity", 1))));
+    var selected =
+        ok(
+            "PATCH",
+            "/checkout/sessions/" + checkout.s("id"),
+            buyer,
+            d("version", checkout.s("version"), "shop_coupons", d(shop, coupon.s("id"))));
+    var placed =
+        ok(
+            "POST",
+            "/orders",
+            buyer,
+            d("checkout_session_id", checkout.s("id"), "version", selected.s("version")));
+    var order = ok("GET", "/orders/" + placed.rows("orders").getFirst().s("order_no"), buyer, null);
+    for (var lines :
+        List.of(order.rows("lines"), selected.rows("shops").getFirst().rows("lines"))) {
+      assertEquals(
+          0,
+          lines.stream()
+              .filter(l -> l.s("sku_id").equals(other.s("id")))
+              .findFirst()
+              .orElseThrow()
+              .n("discount_cents"));
+      assertEquals(
+          101,
+          lines.stream()
+              .filter(l -> l.s("product_id").equals("P1001"))
+              .mapToInt(l -> l.n("discount_cents"))
+              .sum());
+    }
+    ok(
+        "POST",
+        "/trades/" + placed.s("trade_no") + "/payments",
+        buyer,
+        d("channel", "mockpay_wallet"));
+    var excluded =
+        order.rows("lines").stream()
+            .filter(l -> l.s("sku_id").equals(other.s("id")))
+            .findFirst()
+            .orElseThrow();
+    var refund =
+        ok(
+            "POST",
+            "/aftersales",
+            buyer,
+            d(
+                "order_item_id",
+                excluded.s("id"),
+                "type",
+                "refund_only",
+                "quantity",
+                1,
+                "reason",
+                "按行核对",
+                "amount_cents",
+                other.n("price_cents")));
+    returns.merchant(shop, refund.s("as_no"), "approve", d(), id());
+  }
+
+  @Test
   void couponMetricsCountPaymentAndReleaseUnpaidReservations() {
     String shop = "s-voyage",
         merchant = auth.token("merchant", shop).s("access_token"),
