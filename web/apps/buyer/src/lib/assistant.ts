@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import type { AgentStatus, PageContext } from '@voyacart/contracts'
+import type { AgentStatus, PageContext } from '@cartpilot/contracts'
 import { client } from './api'
 import { useSession } from './session'
 import { useUi } from './ui'

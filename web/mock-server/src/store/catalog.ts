@@ -1,5 +1,5 @@
 import { readFileSync } from 'node:fs'
-import type { Cents, ProductCard, ShopBrief, Sku, StockState } from '@voyacart/contracts'
+import type { Cents, ProductCard, ShopBrief, Sku, StockState } from '@cartpilot/contracts'
 
 interface RawProduct {
   id: string

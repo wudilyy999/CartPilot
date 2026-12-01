@@ -1,6 +1,6 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { ApiError } from '@voyacart/api-client'
-import { ErrorState } from '@voyacart/ui'
+import { ApiError } from '@cartpilot/api-client'
+import { ErrorState } from '@cartpilot/ui'
 import { Shell } from '../components/Shell'
 import { session } from '../lib/api'
 import { meQuery } from '../lib/me'

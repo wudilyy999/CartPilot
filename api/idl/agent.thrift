@@ -1,5 +1,5 @@
 // 用户身份与权限由已鉴权网关传入；Kitex 端口仅供内网受信调用方访问。
-namespace go agent
+namespace java dev.cartpilot.contract.agent
 
 struct Principal { 1: required i64 id; 2: required string role; 3: required i64 shop_id; 4: required string act; 5: required list<string> scopes }
 struct JSONResp { 1: required string json }

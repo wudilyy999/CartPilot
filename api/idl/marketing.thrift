@@ -1,5 +1,5 @@
 // marketing 服务：优惠券模板、领券与锁/核销/解锁（docs/platform/04 §4、08 §2.1、09 §5）。ID i64，金额分，时间 UTC 毫秒。
-namespace go marketing
+namespace java dev.cartpilot.contract.marketing
 
 struct TemplateInput {
   1: required string issuer        // platform / shop

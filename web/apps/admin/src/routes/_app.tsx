@@ -1,6 +1,6 @@
 import { useQueryClient } from '@tanstack/react-query'
 import { Link, Outlet, createFileRoute, redirect, useLocation, useNavigate } from '@tanstack/react-router'
-import { ErrorState, Logo, Skeleton, type ThemePreference } from '@voyacart/ui'
+import { ErrorState, Logo, Skeleton, type ThemePreference } from '@cartpilot/ui'
 import { Dropdown, Segmented } from 'antd'
 import { ChevronDown, LogOut, Menu, Monitor, Moon, Sun } from 'lucide-react'
 import { useState } from 'react'

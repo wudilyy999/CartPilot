@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ApiError } from '@voyacart/api-client'
-import { Button, Note } from '@voyacart/ui'
+import { ApiError } from '@cartpilot/api-client'
+import { Button, Note } from '@cartpilot/ui'
 import { useState } from 'react'
 import { Agreement, AuthLayout } from '../components/AuthLayout'
 import { ActionError } from '../components/Page'
@@ -41,7 +41,7 @@ function Login() {
   }
   return (
     <AuthLayout
-      title="登录 Voyacart"
+      title="登录 CartPilot"
       subtitle="一个账号，买遍所有店铺。"
       footer={
         <>

@@ -1,5 +1,5 @@
 import { useMutation, type UseMutationOptions } from '@tanstack/react-query'
-import { newIdempotencyKey } from '@voyacart/api-client'
+import { newIdempotencyKey } from '@cartpilot/api-client'
 import { useRef } from 'react'
 import { uncertain } from './api'
 import { session } from './session'

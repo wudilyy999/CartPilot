@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Logo, Note } from '@voyacart/ui'
+import { Logo, Note } from '@cartpilot/ui'
 import type { ReactNode } from 'react'
 import { sessionUnsupportedMessage, supportsSessionChanges } from '../lib/session'
 
@@ -7,7 +7,7 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
   return (
     <div className="b-auth">
       <div className="b-auth__card">
-        <Link to="/" className="b-auth__logo" aria-label="Voyacart 首页">
+        <Link to="/" className="b-auth__logo" aria-label="CartPilot 首页">
           <Logo size={26} />
         </Link>
         <h1 className="b-auth__title">{title}</h1>

@@ -1,4 +1,4 @@
-import { ApiError } from '@voyacart/api-client'
+import { ApiError } from '@cartpilot/api-client'
 import { useEffect, useState } from 'react'
 import { client } from '../lib/api'
 

@@ -1,8 +1,8 @@
 import { keepPreviousData, useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ApiError, formatCents, formatDate, formatTime } from '@voyacart/api-client'
-import type { CursorPage, LedgerEntry, MerchantAccount, PagedList, Statement, Withdrawal } from '@voyacart/contracts'
-import { ErrorState, Note, Skeleton, Tag } from '@voyacart/ui'
+import { ApiError, formatCents, formatDate, formatTime } from '@cartpilot/api-client'
+import type { CursorPage, LedgerEntry, MerchantAccount, PagedList, Statement, Withdrawal } from '@cartpilot/contracts'
+import { ErrorState, Note, Skeleton, Tag } from '@cartpilot/ui'
 import { App, Button, Drawer, InputNumber, Modal, Select, Table, Tabs } from 'antd'
 import { clsx } from 'clsx'
 import { Download } from 'lucide-react'
@@ -194,7 +194,7 @@ function Statements() {
                 { title: '佣金', dataIndex: 'commission_cents', width: 110, align: 'right', render: (v: number) => <span className="m-money m-muted">{formatCents(-v)}</span> },
                 { title: '退款', dataIndex: 'refund_cents', width: 110, align: 'right', render: (v: number) => <span className="m-money m-muted">{formatCents(-v)}</span> },
                 { title: '应结', dataIndex: 'net_cents', width: 140, align: 'right', render: (v: number) => <span className="m-money" style={{ fontWeight: 600 }}>{formatCents(v)}</span> },
-                { title: '状态', width: 120, render: (_, s) => (s.status === 'settled' ? <Tag tone="success">已结算</Tag> : <Tag tone="accent">待审核</Tag>) },
+                { title: '状态', width: 120, render: (_, s) => (s.status === 'settled' ? <Tag tone="success">已结算</Tag> : s.status === 'rejected' ? <Tag tone="danger">已驳回</Tag> : <Tag tone="accent">待审核</Tag>) },
               ]}
             />
           )
@@ -254,7 +254,7 @@ function StatementDrawer({ id, onClose }: { id?: string; onClose: () => void }) 
               <dt className="is-total">应结金额</dt>
               <dd className="is-total">{formatCents(s.net_cents)}</dd>
             </dl>
-            <p className="m-faint">{s.status === 'settled' ? `已于 ${formatDate(s.settled_at!)} 转入可提现` : '平台审核通过后转入可提现。'}</p>
+            <p className="m-faint">{s.status === 'settled' ? `已于 ${formatDate(s.settled_at!)} 转入可提现` : s.status === 'rejected' ? '此次批次已驳回。' : '平台审核通过后转入可提现。'}</p>
             <div>
               <p className="m-section-title">订单明细</p>
               <Table

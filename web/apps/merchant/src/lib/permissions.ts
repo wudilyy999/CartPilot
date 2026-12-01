@@ -1,4 +1,4 @@
-import type { StaffRole } from '@voyacart/contracts'
+import type { StaffRole } from '@cartpilot/contracts'
 import type { LucideIcon } from 'lucide-react'
 import { BadgePercent, BarChart3, Boxes, House, Inbox, MessageSquareText, Package, Receipt, RotateCcw, Settings, Sparkles, Wallet, Zap } from 'lucide-react'
 

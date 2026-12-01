@@ -1,8 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import type { StaffRole } from '@voyacart/contracts'
-import { Logo, Skeleton } from '@voyacart/ui'
-import { Button, Form, Input } from 'antd'
+import type { StaffRole } from '@cartpilot/contracts'
+import { Logo, Skeleton } from '@cartpilot/ui'
+import { Button, Form, Input, Modal, App } from 'antd'
 import { ChevronRight, RefreshCw, Store } from 'lucide-react'
 import { useState } from 'react'
 import { WriteNotice, fieldErrors } from '../components/state'
@@ -18,6 +18,8 @@ export const Route = createFileRoute('/login')({
 })
 
 function LoginPage() {
+  const [activating, setActivating] = useState(false)
+  const { message } = App.useApp()
   const { redirect } = Route.useSearch()
   const navigate = useNavigate()
   const queryClient = useQueryClient()
@@ -114,7 +116,7 @@ function LoginPage() {
               <Form.Item label="验证码" required validateStatus={errors.captcha_code ? 'error' : undefined}>
                 <div className="m-captcha">
                   <Form.Item name="captcha_code" noStyle rules={[{ required: true, message: '请输入验证码' }]}>
-                    <Input maxLength={4} autoComplete="off" placeholder="右侧 4 位字符" />
+                    <Input maxLength={6} autoComplete="off" placeholder="右侧验证码" />
                   </Form.Item>
                   <button type="button" className="m-captcha__img" onClick={() => void captcha.refetch()} aria-label="换一张验证码">
                     {captcha.data && !captcha.isFetching ? <img src={captcha.data.image} alt="验证码" /> : <Skeleton width={112} height={40} radius={9} />}
@@ -127,12 +129,30 @@ function LoginPage() {
               <Button type="primary" htmlType="submit" block loading={login.pending || chooseShop.isPending} className="m-auth__submit">
                 登录
               </Button>
+              <Button type="link" block onClick={() => setActivating(true)}>受邀员工激活账号</Button>
             </Form>
             <p className="m-auth__foot">还没有店铺？登录后即可提交入驻申请。</p>
           </>
         )}
       </div>
       {import.meta.env.DEV && <p className="m-auth__legal">本地联调账号 roamix / voyacart（店主），roamix-ops、roamix-cs、roamix-fin 为运营、客服、财务。</p>}
+      {activating && <Activation onClose={() => setActivating(false)} onSuccess={(phone) => { setActivating(false); form.setFieldValue('account', phone); void message.success('激活成功，请登录') }} />}
     </div>
+  )
+}
+
+function Activation({ onClose, onSuccess }: { onClose: () => void; onSuccess: (phone: string) => void }) {
+  type Fields = { phone: string; activation_code: string; password: string }
+  const [form] = Form.useForm<Fields>()
+  const activate = useMutation({ mutationFn: (body: Fields) => api<void>('/auth/activation', { method: 'POST', body }), onSuccess: (_, fields) => onSuccess(fields.phone) })
+  return (
+    <Modal open title="激活受邀账号" okText="激活" onOk={() => form.submit()} onCancel={onClose} confirmLoading={activate.isPending}>
+      <Form name="staffActivation" form={form} layout="vertical" onFinish={(values) => activate.mutate(values)}>
+        <Form.Item name="phone" label="受邀手机号" rules={[{ required: true, pattern: /^1\d{10}$/, message: '请输入 11 位手机号' }]}><Input maxLength={11} autoComplete="username" /></Form.Item>
+        <Form.Item name="activation_code" label="店主提供的激活码" rules={[{ required: true }]}><Input autoComplete="off" maxLength={128} /></Form.Item>
+        <Form.Item name="password" label="新密码" rules={[{ required: true, min: 8, max: 128 }]}><Input.Password autoComplete="new-password" /></Form.Item>
+        {activate.isError && <p role="alert">{activate.error.message}</p>}
+      </Form>
+    </Modal>
   )
 }

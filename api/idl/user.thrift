@@ -1,6 +1,6 @@
 // user 服务：买家账号、登录会话、地址（docs/platform/04 §1）。
 // 错误通过 Kitex 业务状态错误传递（pkg/rpc），不在 IDL 中声明。时间为 UTC 毫秒。
-namespace go user
+namespace java dev.cartpilot.contract.user
 
 struct Profile {
   1: required i64 id

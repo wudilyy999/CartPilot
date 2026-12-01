@@ -13,7 +13,7 @@ import type {
   MerchantApplicationRow,
   ModelRoute,
   SettlementBatch,
-} from '@voyacart/contracts'
+} from '@cartpilot/contracts'
 import { issueToken, requireAuth } from '../auth'
 import { Fail, body, pageParams, paginate } from '../http'
 import { categories, product, products, shop, shops, sku, specLabel, toCard } from '../store/catalog'

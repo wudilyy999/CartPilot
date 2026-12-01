@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
-import type { OnboardingApplication } from '@voyacart/contracts'
-import { formatTime } from '@voyacart/api-client'
-import { EmptyState, ErrorState, Logo, Note, Skeleton } from '@voyacart/ui'
+import type { OnboardingApplication } from '@cartpilot/contracts'
+import { formatTime } from '@cartpilot/api-client'
+import { EmptyState, ErrorState, Logo, Note, Skeleton } from '@cartpilot/ui'
 import { Button, Checkbox, Form, Input, Radio, Steps, Upload } from 'antd'
 import { CircleCheck, Clock3, ImagePlus, LogOut } from 'lucide-react'
 import { useState } from 'react'
@@ -189,7 +189,7 @@ function Wizard({ app, categories, onSaved, onSubmitted }: { app?: OnboardingApp
   return (
     <div className="m-onb__wizard">
       <div className="m-onb__intro">
-        <h1>开一家 Voyacart 店铺</h1>
+        <h1>开一家 CartPilot 店铺</h1>
         <p>填写主体与店铺信息，提交后平台会在 1–3 个工作日内审核。每一步都会自动保存草稿。</p>
       </div>
       {app?.reject_reason && <Note tone="danger">上次驳回原因：{app.reject_reason}</Note>}

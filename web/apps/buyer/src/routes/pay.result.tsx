@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { EmptyState, ErrorState, Price, Skeleton, UnknownOutcomeState } from '@voyacart/ui'
+import { EmptyState, ErrorState, Price, Skeleton, UnknownOutcomeState } from '@cartpilot/ui'
 import { CircleCheck, CircleX, Clock } from 'lucide-react'
 import { useEffect } from 'react'
 import { ResumePayment } from '../components/ResumePayment'

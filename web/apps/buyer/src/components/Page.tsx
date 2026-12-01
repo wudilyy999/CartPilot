@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import { ApiError } from '@voyacart/api-client'
-import { useCountdown } from '@voyacart/ui'
+import { ApiError } from '@cartpilot/api-client'
+import { useCountdown } from '@cartpilot/ui'
 import { clsx } from 'clsx'
 import { ChevronLeft } from 'lucide-react'
 import type { ReactNode } from 'react'

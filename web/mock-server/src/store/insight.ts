@@ -2,7 +2,7 @@
  * 助手的电商卡片与页面内提示（docs/platform/07 §6.3）：全部由平台规则计算——同类对比、价格试算、
  * 物流轨迹、售后资格，不经过模型。对话里的卡片与页面上的提示共用这里的结果，保证数字一致。
  */
-import type { AftersaleQuoteCardData, AgentInsight, CompareCardData, PriceBreakdown, SavingsCardData, SavingsStep, TrackingCardData } from '@voyacart/contracts'
+import type { AftersaleQuoteCardData, AgentInsight, CompareCardData, PriceBreakdown, SavingsCardData, SavingsStep, TrackingCardData } from '@cartpilot/contracts'
 import { compareRows, hasPhoto, minPrice, onSale, shop, sku, specLabel, toCard, type ProductRow } from './catalog'
 import { ACTIVE_AS, aftersales, cart, claimable, couponTemplates, eligibility, now, quote, userCoupons, type OrderRow, type QuoteItem } from './trade'
 

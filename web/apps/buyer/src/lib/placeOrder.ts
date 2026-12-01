@@ -1,4 +1,4 @@
-import { ApiError, type Client } from '@voyacart/api-client'
+import { ApiError, type Client } from '@cartpilot/api-client'
 import { uncertain } from './api'
 
 export interface PlacedTrade {

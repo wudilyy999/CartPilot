@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { EmptyState, Price, ProductImage, Skeleton } from '@voyacart/ui'
+import { EmptyState, Price, ProductImage, Skeleton } from '@cartpilot/ui'
 import { clsx } from 'clsx'
 import { X } from 'lucide-react'
 import { useState } from 'react'

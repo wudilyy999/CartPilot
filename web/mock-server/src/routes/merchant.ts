@@ -20,7 +20,7 @@ import type {
   ShopStaff,
   StaffRole,
   StockLedgerEntry,
-} from '@voyacart/contracts'
+} from '@cartpilot/contracts'
 import { issueToken, requireAuth } from '../auth'
 import { Fail, body, cursorPage, imageIdempotency, paginate, pageParams } from '../http'
 import { agentState, automations } from '../store/agent'

@@ -1,5 +1,5 @@
 // payment 服务：支付单状态机与模拟通道回调（docs/platform/08 §3）。ID i64，金额分，时间 UTC 毫秒。
-namespace go payment
+namespace java dev.cartpilot.contract.payment
 
 struct CreatePaymentReq {
   1: required string trade_no

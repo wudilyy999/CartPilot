@@ -1,1 +1,0 @@
-ALTER TABLE shop DROP COLUMN state_version, MODIFY name VARCHAR(64) NOT NULL;

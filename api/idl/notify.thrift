@@ -1,5 +1,5 @@
 // notify 服务：站内信、已读与未读计数（docs/platform/04 §11、09 §12）。ID i64，时间 UTC 毫秒。
-namespace go notify
+namespace java dev.cartpilot.contract.notify
 
 struct SendReq {
   1: required string user_type       // buyer / merchant

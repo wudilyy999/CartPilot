@@ -1,4 +1,4 @@
-import type { MerchantMe } from '@voyacart/contracts'
+import type { MerchantMe } from '@cartpilot/contracts'
 import { useQuery } from '@tanstack/react-query'
 import { api } from './api'
 

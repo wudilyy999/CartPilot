@@ -2,7 +2,7 @@
  * 模拟智能体运行时（docs/platform/07）：脚本化的“模拟模型”根据用户输入选择工具，
  * 工具调用的都是 store 中的真实规则（搜索、试算、购物车、售后资格），写操作只生成改动预览。
  */
-import type { AgentEvent, AgentMessage, Automation, AssistantMemory, Conversation, PageContext, Proposal, SavingsCardData, ToolActivity } from '@voyacart/contracts'
+import type { AgentEvent, AgentMessage, Automation, AssistantMemory, Conversation, PageContext, Proposal, SavingsCardData, ToolActivity } from '@cartpilot/contracts'
 import { Fail } from '../http'
 import { firstAvailable, minPrice, onSale, product, products, sku, specLabel, toCard, type ProductRow } from './catalog'
 import { aftersaleCard, compareCard, peerCompare, productInsight, refundableLine, savingsPlan, trackingCard } from './insight'

@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { AdminMe } from '@voyacart/contracts'
+import type { AdminMe } from '@cartpilot/contracts'
 import {
   ArrowLeftRight, Bot, CirclePlay, FileCheck, FlaskConical, FolderTree, Inbox, KeyRound, Landmark, LayoutDashboard, Megaphone, Package, Receipt, Scale, ScrollText,
   ShieldCheck, ShieldX, Store, ToggleLeft, Users, Wallet, type LucideIcon,

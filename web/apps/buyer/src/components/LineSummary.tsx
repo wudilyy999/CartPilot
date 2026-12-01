@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { Price, ProductImage } from '@voyacart/ui'
+import { Price, ProductImage } from '@cartpilot/ui'
 import type { OrderLineView } from '../lib/types'
 
 /** 售后、评价页顶部的商品摘要。 */

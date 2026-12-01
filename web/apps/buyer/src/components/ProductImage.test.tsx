@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render } from '@testing-library/react'
-import { ProductImage } from '@voyacart/ui'
+import { ProductImage } from '@cartpilot/ui'
 import { afterEach, expect, it } from 'vitest'
 
 afterEach(cleanup)

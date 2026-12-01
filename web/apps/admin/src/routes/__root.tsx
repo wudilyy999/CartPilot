@@ -1,5 +1,5 @@
 import { Outlet, createRootRoute } from '@tanstack/react-router'
-import { EmptyState } from '@voyacart/ui'
+import { EmptyState } from '@cartpilot/ui'
 
 export const Route = createRootRoute({
   component: Outlet,

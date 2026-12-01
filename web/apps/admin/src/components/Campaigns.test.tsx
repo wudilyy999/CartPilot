@@ -1,6 +1,6 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { act, fireEvent, render, screen, within } from '@testing-library/react'
-import { ApiError } from '@voyacart/api-client'
+import { ApiError } from '@cartpilot/api-client'
 import { App } from 'antd'
 import { beforeAll, expect, it, vi } from 'vitest'
 import { api } from '../lib/api'

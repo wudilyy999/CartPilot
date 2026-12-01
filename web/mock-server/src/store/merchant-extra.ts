@@ -2,7 +2,7 @@
  * 商家端独有的模拟数据与规则（docs/platform/05）。只新增数据与函数，不改 catalog.ts / trade.ts 已有函数语义。
  * 订单、售后、库存、资金复用 trade.ts 的共享状态，买家下单后商家立即看到同一份数据。
  */
-import type { CategoryAttribute, Cents, ShippingTemplate, StaffRole } from '@voyacart/contracts'
+import type { CategoryAttribute, Cents, ShippingTemplate, StaffRole } from '@cartpilot/contracts'
 import { categories, product, products, shops, specLabel, type ProductRow, type ProductStatus } from './catalog'
 import { aftersaleOps, confirmReceipt, createAftersale, flashSessions, nextId, now, orders, shopEvents, trades, type FlashSessionRow, type OrderRow } from './trade'
 

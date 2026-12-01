@@ -1,1 +1,0 @@
-DROP TABLE inventory_agent_stock_receipt;

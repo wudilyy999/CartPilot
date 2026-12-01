@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, renderHook, screen } from '@testing-library/react'
-import { ProposalCard, useConversation } from '@voyacart/agent-ui'
-import { createClient } from '@voyacart/api-client'
-import type { AgentEvent, Proposal } from '@voyacart/contracts'
+import { ProposalCard, useConversation } from '@cartpilot/agent-ui'
+import { createClient } from '@cartpilot/api-client'
+import type { AgentEvent, Proposal } from '@cartpilot/contracts'
 import { afterEach, expect, it, vi } from 'vitest'
 
 const client = createClient({ base: '/api/buyer/v1', token: () => 'test-token' })

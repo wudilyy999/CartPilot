@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ApiError, newIdempotencyKey } from '@voyacart/api-client'
-import type { PaymentResult } from '@voyacart/contracts'
-import { Button, EmptyState, ErrorState, Price, Skeleton, UnknownOutcomeState, useCountdown } from '@voyacart/ui'
+import { ApiError, newIdempotencyKey } from '@cartpilot/api-client'
+import type { PaymentResult } from '@cartpilot/contracts'
+import { Button, EmptyState, ErrorState, Price, Skeleton, UnknownOutcomeState, useCountdown } from '@cartpilot/ui'
 import { clsx } from 'clsx'
 import { CreditCard, Wallet } from 'lucide-react'
 import { useRef, useState } from 'react'
@@ -70,7 +70,8 @@ function CashierBody({ cashier, onExpired }: { cashier: Cashier; onExpired: () =
     setError(undefined)
     try {
       const result = await client.request<PaymentResult>(`/trades/${cashier.trade_no}/payments`, { method: 'POST', body: { channel }, idempotencyKey: attempt.current.key })
-      window.location.assign(mockPaymentPath(result, cashier.trade_no))
+      if (result.trade_no === cashier.trade_no && result.status === 'succeeded') window.location.assign(`/pay/result?trade=${encodeURIComponent(cashier.trade_no)}`)
+      else window.location.assign(mockPaymentPath(result, cashier.trade_no))
     } catch (caught) {
       if (uncertain(caught)) {
         setPhase('confirming')
@@ -173,7 +174,7 @@ function CashierBody({ cashier, onExpired }: { cashier: Cashier; onExpired: () =
         去支付
       </Button>
       <ActionError error={error} />
-      <p className="b-muted b-small">将跳转到模拟支付通道。付款完成后会自动回到 Voyacart。</p>
+      <p className="b-muted b-small">将跳转到模拟支付通道。付款完成后会自动回到 CartPilot。</p>
     </div>
   )
 }

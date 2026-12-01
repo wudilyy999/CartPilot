@@ -1,0 +1,32 @@
+name: Java platform
+on: [push, pull_request]
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21', cache: maven}
+      - run: sh mvnw --batch-mode verify
+  mysql:
+    runs-on: ubuntu-latest
+    services:
+      database:
+        image: mysql:8.4.6
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_DATABASE: cartpilot_acceptance_ci
+          MYSQL_USER: cartpilot_test
+          MYSQL_PASSWORD: local-ci-fixture
+        ports: ['3306/tcp']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=5s
+          --health-timeout=3s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21', cache: maven}
+      - run: sh mvnw --batch-mode -Dtest=PlatformTest test
+        env:
+          CARTPILOT_TEST_MYSQL_URL: jdbc:mysql://127.0.0.1:${{ job.services.database.ports[3306] }}/cartpilot_acceptance_ci
+          CARTPILOT_TEST_MYSQL_PASSWORD: local-ci-fixture

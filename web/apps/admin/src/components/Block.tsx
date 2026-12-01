@@ -1,6 +1,6 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { ApiError } from '@voyacart/api-client'
-import { EmptyState, ErrorState, Note, Skeleton } from '@voyacart/ui'
+import { ApiError } from '@cartpilot/api-client'
+import { EmptyState, ErrorState, Note, Skeleton } from '@cartpilot/ui'
 import { Lock } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { DEGRADED_TEXT } from '../lib/format'

@@ -1,5 +1,5 @@
-import type { Client } from '@voyacart/api-client'
-import type { AgentStatus } from '@voyacart/contracts'
+import type { Client } from '@cartpilot/api-client'
+import type { AgentStatus } from '@cartpilot/contracts'
 import { Sparkles, SquarePen, X, Maximize2 } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { AssistantThread, type ThreadProps } from './AssistantThread'

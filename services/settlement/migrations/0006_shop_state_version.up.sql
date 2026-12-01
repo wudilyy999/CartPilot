@@ -1,1 +1,0 @@
-ALTER TABLE shop_status ADD COLUMN state_version BIGINT NOT NULL DEFAULT 0;

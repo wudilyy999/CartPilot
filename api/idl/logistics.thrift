@@ -1,5 +1,5 @@
 // logistics 服务：运单、轨迹上报与查询（docs/platform/04 B-LOG-01、09 §9）。时间 UTC 毫秒。
-namespace go logistics
+namespace java dev.cartpilot.contract.logistics
 
 struct CreateShipmentReq {
   1: required string order_no

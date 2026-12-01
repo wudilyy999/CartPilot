@@ -1,7 +1,7 @@
 import type { Context } from 'hono'
 import { Hono } from 'hono'
 import { streamSSE } from 'hono/streaming'
-import type { AgentStatus, PageContext } from '@voyacart/contracts'
+import type { AgentStatus, PageContext } from '@cartpilot/contracts'
 import { requireAuth } from '../auth'
 import { Fail, body, cursorPage } from '../http'
 import { agentState, automations, conversation, conversations, createConversation, decideProposal, memories, proposals, runs, startRun } from '../store/agent'

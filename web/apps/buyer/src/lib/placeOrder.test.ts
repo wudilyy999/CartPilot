@@ -1,4 +1,4 @@
-import { ApiError, type Client } from '@voyacart/api-client'
+import { ApiError, type Client } from '@cartpilot/api-client'
 import { describe, expect, it, vi } from 'vitest'
 import { placeOrder, type PlacedTrade } from './placeOrder'
 

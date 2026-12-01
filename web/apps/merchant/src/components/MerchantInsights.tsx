@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { ApiError } from '@voyacart/api-client'
-import { InsightStrip } from '@voyacart/agent-ui'
-import type { AgentInsight } from '@voyacart/contracts'
+import { ApiError } from '@cartpilot/api-client'
+import { InsightStrip } from '@cartpilot/agent-ui'
+import type { AgentInsight } from '@cartpilot/contracts'
 import { api } from '../lib/api'
 import { useAssistant } from '../lib/assistant'
 

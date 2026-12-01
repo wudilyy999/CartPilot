@@ -2,7 +2,7 @@
  * 商家端主动提示（M-AG-07，docs/platform/07 §6.2）：发货截止、售后处理时限、补货、滞销。
  * 全部由平台规则从实时库存、近 30 天销量与订单状态算出，不经过模型；页面提示与经营助手对话共用这里的结果。
  */
-import type { AftersaleDeadlineCardData, AgentInsight, RestockCardData, ShipDeadlineCardData, SlowMoversCardData } from '@voyacart/contracts'
+import type { AftersaleDeadlineCardData, AgentInsight, RestockCardData, ShipDeadlineCardData, SlowMoversCardData } from '@cartpilot/contracts'
 import { products, specLabel, type ProductRow } from './catalog'
 import { productStat } from './merchant-extra'
 import { ACTIVE_AS, aftersales, lineOf, now, orders, type AftersaleRow, type OrderRow } from './trade'

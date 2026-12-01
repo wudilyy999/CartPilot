@@ -1,0 +1,1413 @@
+package cartpilot;
+
+import static cartpilot.Doc.*;
+import static org.junit.jupiter.api.Assertions.*;
+
+import com.sun.net.httpserver.HttpServer;
+import java.net.*;
+import java.time.*;
+import java.util.*;
+import java.util.concurrent.*;
+import java.util.concurrent.atomic.AtomicInteger;
+import org.junit.jupiter.api.*;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.web.client.TestRestTemplate;
+import org.springframework.http.*;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+    properties = {
+      "spring.datasource.url=jdbc:h2:mem:test;DB_CLOSE_DELAY=-1;DATABASE_TO_LOWER=TRUE",
+      "CARTPILOT_DEV_SMS=true"
+    })
+class PlatformTest {
+  @Autowired TestRestTemplate http;
+  @Autowired Trade trade;
+  @Autowired Catalog catalog;
+  @Autowired Store db;
+  static final AtomicInteger modelCalls = new AtomicInteger();
+  static HttpServer provider;
+
+  @DynamicPropertySource
+  static void config(DynamicPropertyRegistry r) throws Exception {
+    String mysql = System.getenv("CARTPILOT_TEST_MYSQL_URL");
+    if (mysql != null) {
+      if (!mysql.matches(
+          "jdbc:mysql://(127\\.0\\.0\\.1|localhost):[0-9]+/cartpilot_acceptance_[a-z0-9_]+"))
+        throw new IllegalArgumentException("验收需要本机独立测试库");
+      r.add("spring.datasource.url", () -> mysql);
+      r.add("spring.datasource.username", () -> "cartpilot_test");
+      r.add(
+          "spring.datasource.password",
+          () -> Objects.requireNonNull(System.getenv("CARTPILOT_TEST_MYSQL_PASSWORD")));
+      r.add("spring.sql.init.schema-locations", () -> "classpath:schema-mysql.sql");
+      r.add("spring.datasource.hikari.transaction-isolation", () -> "TRANSACTION_READ_COMMITTED");
+    }
+    provider = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+    provider.createContext(
+        "/v1/chat/completions",
+        x -> {
+          var req =
+              parse(
+                  new String(
+                      x.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
+          modelCalls.incrementAndGet();
+          var result = req.rows("messages").stream().anyMatch(m -> m.s("role").equals("tool"));
+          var m = d("role", "assistant", "content", result ? "已生成待确认的提案" : null);
+          if (!result)
+            m.put(
+                "tool_calls",
+                List.of(
+                    d(
+                        "id",
+                        "call_1",
+                        "type",
+                        "function",
+                        "function",
+                        d(
+                            "name",
+                            "propose_cart",
+                            "arguments",
+                            json(d("sku_id", "P1001-S1", "quantity", 1))))));
+          if (req.rows("messages").stream()
+              .anyMatch(
+                  message ->
+                      message.s("role").equals("system")
+                          && message.s("content").contains("为商家整理商品文案"))) {
+            boolean invalid = json(req.get("messages")).contains("无依据样本");
+            m =
+                d(
+                    "role",
+                    "assistant",
+                    "content",
+                    json(
+                        d(
+                            "suggestions",
+                            List.of(
+                                d(
+                                    "field",
+                                    "subtitle",
+                                    "suggested",
+                                    "棉布收纳",
+                                    "evidence",
+                                    invalid ? "未提供的资料" : "棉布")))));
+            result = true;
+          }
+          var body =
+              json(d(
+                      "id",
+                      "local-test",
+                      "object",
+                      "chat.completion",
+                      "model",
+                      "offline",
+                      "created",
+                      1,
+                      "choices",
+                      List.of(
+                          d(
+                              "index",
+                              0,
+                              "message",
+                              m,
+                              "finish_reason",
+                              result ? "stop" : "tool_calls")),
+                      "usage",
+                      d("prompt_tokens", 10, "completion_tokens", 5, "total_tokens", 15)))
+                  .getBytes(java.nio.charset.StandardCharsets.UTF_8);
+          x.getResponseHeaders().add("Content-Type", "application/json");
+          x.sendResponseHeaders(200, body.length);
+          x.getResponseBody().write(body);
+          x.close();
+        });
+    provider.start();
+    r.add(
+        "cartpilot.model.url", () -> "http://127.0.0.1:" + provider.getAddress().getPort() + "/v1");
+    r.add("cartpilot.model.name", () -> "offline");
+    r.add("cartpilot.model.key", () -> "local-fixture");
+  }
+
+  @AfterAll
+  static void end() {
+    provider.stop(0);
+  }
+
+  ResponseEntity<Doc> call(String method, String path, String token, Doc b, String key) {
+    var h = new HttpHeaders();
+    if (token != null) h.setBearerAuth(token);
+    h.set("Idempotency-Key", key);
+    return http.exchange(
+        "/api/buyer/v1" + path, HttpMethod.valueOf(method), new HttpEntity<>(b, h), Doc.class);
+  }
+
+  Doc ok(String method, String path, String token, Doc b) {
+    var res = call(method, path, token, b, id());
+    assertTrue(res.getStatusCode().is2xxSuccessful(), () -> "HTTP " + res);
+    return res.getBody();
+  }
+
+  String login(String phone) {
+    var s = ok("POST", "/auth/sms-codes", null, d("phone", phone, "scene", "login"));
+    return ok("POST", "/auth/sessions", null, d("phone", phone, "sms_code", s.s("dev_code")))
+        .s("access_token");
+  }
+
+  @Test
+  void actualSdkToolRoundTripAndHumanApproval() throws Exception {
+    String t = login("13900000001"), other = login("13900000002");
+    String c = ok("POST", "/agent/conversations", t, d()).s("id");
+    var run = ok("POST", "/agent/conversations/" + c + "/runs", t, d("text", "加购一件"));
+    String route = "/agent/runs/" + run.s("run_id") + "/events";
+    HttpHeaders h = new HttpHeaders();
+    h.setBearerAuth(t);
+    var events =
+        http.exchange("/api/buyer/v1" + route, HttpMethod.GET, new HttpEntity<>(h), String.class);
+    assertTrue(events.getBody().contains("proposal.created"), events::getBody);
+    assertTrue(events.getBody().contains("tool.started"), events::getBody);
+    assertTrue(events.getBody().contains("tool.finished"), events::getBody);
+    assertTrue(events.getBody().contains("\"tokens\":30"), events::getBody);
+    var runPath = route.substring(0, route.length() - "/events".length());
+    assertEquals("succeeded", ok("GET", runPath, t, null).s("status"));
+    assertEquals(404, call("GET", runPath, other, null, id()).getStatusCode().value());
+    String admin = auth.token("admin", "ops").s("access_token");
+    String reviewPath = "/ai/runs/" + run.s("run_id");
+    var opsView = roleOk("admin", "GET", reviewPath, admin, null);
+    var metrics = roleOk("admin", "GET", "/ai/metrics", admin, null);
+    assertTrue(metrics.n("tokens") >= 30);
+    assertNull(metrics.get("cost_cents"));
+    assertTrue(
+        metrics.rows("by_tool").stream()
+            .anyMatch(tool -> tool.s("tool").equals("propose_cart") && tool.n("calls") >= 1));
+    var meter =
+        roleOk(
+            "admin",
+            "GET",
+            "/ai/model-metering?from="
+                + Instant.now().minusSeconds(120)
+                + "&to="
+                + Instant.now().plusSeconds(2),
+            admin,
+            null);
+    assertTrue(
+        meter.rows("items").stream()
+            .anyMatch(
+                row ->
+                    row.s("model").equals("offline")
+                        && row.n("input_tokens") >= 20
+                        && row.n("output_tokens") >= 10));
+    assertEquals(
+        422,
+        roleRequest("admin", "GET", "/ai/metrics?from=2000-01-01", admin, null)
+            .getStatusCode()
+            .value());
+    assertEquals(2, opsView.rows("model_calls").size());
+    assertEquals(30, opsView.n("tokens"));
+    assertEquals(1, opsView.n("tools"));
+    assertFalse(json(opsView).contains("加购一件"));
+    assertFalse(json(opsView).contains("P1001-S1"));
+    assertFalse(json(opsView).contains("bound_sid"));
+    roleOk("admin", "POST", reviewPath + "/label", admin, d("labels", List.of("事实依据")));
+    var filtered =
+        roleOk(
+            "admin",
+            "GET",
+            "/ai/runs?actor=" + run.s("run_id") + "&tool=propose_cart",
+            admin,
+            null);
+    assertEquals(1, filtered.n("total"));
+    assertEquals(List.of("事实依据"), filtered.rows("items").getFirst().get("labels"));
+    h.set("Last-Event-ID", "3");
+    var replay =
+        http.exchange("/api/buyer/v1" + route, HttpMethod.GET, new HttpEntity<>(h), String.class);
+    assertFalse(replay.getBody().contains("tool.started"));
+    assertTrue(replay.getBody().contains("run.finished"));
+    assertTrue(modelCalls.get() >= 2);
+    assertEquals(0, ok("GET", "/cart/count", t, null).n("count"));
+    var p = ok("GET", "/agent/proposals", t, null).rows("items").getFirst();
+    var decision = d("decision", "approve", "proposal_version", 1);
+    String path = "/agent/proposals/" + p.s("id") + "/decision";
+    assertEquals(404, call("POST", path, other, decision, id()).getStatusCode().value());
+    String k = id();
+    for (int i = 0; i < 2; i++)
+      assertEquals("executed", call("POST", path, t, decision, k).getBody().s("status"));
+    var getProposal = "/agent/proposals/" + p.s("id");
+    assertEquals("executed", ok("GET", getProposal, t, null).s("status"));
+    assertEquals(404, call("GET", getProposal, other, null, id()).getStatusCode().value());
+    assertEquals(1, ok("GET", "/cart/count", t, null).n("count"));
+    assertEquals(409, call("POST", path, t, decision, id()).getStatusCode().value());
+  }
+
+  @Test
+  void checkoutRetriesAtomicAndIsolated() throws Exception {
+    String t = login("13900000003"), other = login("13900000004");
+    assertEquals(401, call("GET", "/cart", null, null, id()).getStatusCode().value());
+    ok("POST", "/me/addresses", t, d("receiver", "测试", "region", "上海", "detail", "演示路1号"));
+    String sku = "P1001-S2";
+    int before = catalog.sku(sku).n("stock");
+    ok("POST", "/cart/items", t, d("sku_id", sku, "quantity", 2));
+    var session = ok("POST", "/checkout/sessions", t, d("source", "cart"));
+    var b = d("checkout_session_id", session.s("id"), "version", session.s("version"));
+    String key = id();
+    try (var ex = Executors.newVirtualThreadPerTaskExecutor()) {
+      var tasks = new ArrayList<Future<ResponseEntity<Doc>>>();
+      for (int i = 0; i < 8; i++) tasks.add(ex.submit(() -> call("POST", "/orders", t, b, key)));
+      var trades = new HashSet<String>();
+      for (var task : tasks) {
+        var r = task.get();
+        assertTrue(r.getStatusCode().is2xxSuccessful(), r::toString);
+        trades.add(r.getBody().s("trade_no"));
+      }
+      assertEquals(1, trades.size());
+      String no = trades.iterator().next();
+      assertEquals(
+          404,
+          call("GET", "/trades/" + no + "/cashier", other, null, id()).getStatusCode().value());
+      assertEquals(
+          "succeeded",
+          ok("POST", "/trades/" + no + "/payments", t, d("channel", "mockpay_wallet")).s("status"));
+    }
+    assertEquals(before - 2, catalog.sku(sku).n("stock"));
+    assertEquals(409, call("POST", "/orders", t, b, id()).getStatusCode().value());
+  }
+
+  @Autowired Backoffice office;
+  @Autowired Withdrawals payouts;
+  @Autowired Returns returns;
+  @Autowired Reminders reminders;
+  @Autowired Assistants assistants;
+
+  @Test
+  void tradeThroughMerchantFulfillmentAndWithdrawal() {
+    String t = login("13900000005"), shop = "s-voyage";
+    String sku =
+        catalog.products.values().stream()
+            .filter(p -> shop.equals(p.s("shop_id")))
+            .flatMap(p -> p.rows("skus").stream())
+            .filter(s -> s.n("stock") >= 2 && s.n("price_cents") >= 10000)
+            .findFirst()
+            .orElseThrow()
+            .s("id");
+    var addressBody =
+        d("receiver", "演示", "region", "上海", "detail", "演示路2号", "phone", "13900009918");
+    var address = ok("POST", "/me/addresses", t, addressBody);
+    assertFalse(json(address).contains("13900009918"));
+    var b =
+        ok(
+            "POST",
+            "/checkout/sessions",
+            t,
+            d("source", "buy_now", "items", List.of(d("sku_id", sku, "quantity", 2))));
+    var placed =
+        ok("POST", "/orders", t, d("checkout_session_id", b.s("id"), "version", b.s("version")));
+    String no = placed.rows("orders").getFirst().s("order_no");
+    ok("POST", "/trades/" + placed.s("trade_no") + "/payments", t, d("channel", "mockpay_wallet"));
+    assertThrows(
+        Fault.class,
+        () -> office.ship("other", no, d("carrier", "演示", "waybill_no", "LOCAL001"), id()));
+    String merchant = auth.token("merchant", shop).s("access_token");
+    ok("PUT", "/me/addresses/" + address.s("id"), t, addressBody.with("phone", "13900009919"));
+    assertFalse(
+        json(roleOk("merchant", "GET", "/orders/" + no, merchant, null)).contains("13900009918"));
+    var revealHeaders = new HttpHeaders();
+    revealHeaders.setBearerAuth(merchant);
+    revealHeaders.set("Idempotency-Key", id());
+    String endpoint = "/api/merchant/v1/orders/" + no + "/receiver-reveal";
+    var revealed = http.postForEntity(endpoint, new HttpEntity<>(revealHeaders), Doc.class);
+    assertEquals("13900009918", revealed.getBody().s("phone"));
+    assertEquals(
+        revealed.getBody(),
+        http.postForEntity(endpoint, new HttpEntity<>(revealHeaders), Doc.class).getBody());
+    assertFalse(json(db.list("reveal-audit", shop)).contains("13900009918"));
+    assertEquals(
+        404,
+        roleRequest(
+                "merchant",
+                "POST",
+                "/orders/" + no + "/receiver-reveal",
+                auth.token("merchant", "s-other").s("access_token"),
+                d())
+            .getStatusCode()
+            .value());
+    db.put(
+        "reveal-count", shop, LocalDate.now(ZoneId.of("Asia/Shanghai")).toString(), d("used", 50));
+    assertEquals(
+        429,
+        roleRequest("merchant", "POST", "/orders/" + no + "/receiver-reveal", merchant, d())
+            .getStatusCode()
+            .value());
+    var shipment = d("order_no", no, "carrier", "演示", "waybill_no", "LOCAL001");
+    var shipmentBody = d("items", List.of(shipment.with("order_no", "missing"), shipment));
+    var batchKey = id();
+    var batch = office.batchShip(shop, shipmentBody, batchKey);
+    assertEquals(batch, office.batchShip(shop, shipmentBody, batchKey));
+    assertEquals("NOT_FOUND", batch.rows("results").getFirst().s("code"));
+    assertEquals(true, batch.rows("results").getLast().get("ok"));
+    assertEquals("LOCAL001", ok("GET", "/orders/" + no + "/tracking", t, null).s("waybill_no"));
+    var threshold =
+        roleOk(
+            "merchant",
+            "PUT",
+            "/inventory/" + sku + "/alert-threshold",
+            merchant,
+            d("alert_threshold", 99999));
+    assertEquals(99999, threshold.n("alert_threshold"));
+    var listing = roleOk("merchant", "GET", "/inventory?low_only=true&q=" + sku, merchant, null);
+    assertTrue(
+        listing.rows("items").stream()
+            .anyMatch(row -> row.s("sku_id").equals(sku) && row.n("alert_threshold") == 99999));
+    ok("POST", "/orders/" + no + "/confirm-receipt", t, d());
+    String admin = auth.token("admin", "ops").s("access_token");
+    var indexed =
+        roleOk("admin", "GET", "/orders?buyer_phone=13900000005&order_no=" + no, admin, null);
+    assertEquals(1, indexed.n("total"));
+    assertEquals(
+        0,
+        roleOk("admin", "GET", "/orders?buyer_phone=13900009999&order_no=" + no, admin, null)
+            .n("total"));
+    var detail = roleOk("admin", "GET", "/orders/" + no, admin, null);
+    assertEquals(2, detail.rows("lines").getFirst().n("quantity"));
+    assertFalse(json(detail).contains("演示路2号"));
+    var paymentNo =
+        db.one("trade", auth.sessions.access("buyer", t).s("owner"), placed.s("trade_no"))
+            .s("payment_no");
+    var payment = roleOk("admin", "GET", "/finance/payments/" + paymentNo, admin, null);
+    assertEquals(detail.n("pay_cents"), payment.n("amount_cents"));
+    long pendingBefore = ((Number) office.finance(shop).get("pending_cents")).longValue();
+    var cycle = roleOk("admin", "POST", "/finance/settlement-cycles", admin, d("shop_id", shop));
+    var statement =
+        roleOk("merchant", "GET", "/finance/statements/" + cycle.s("id"), merchant, null);
+    assertTrue(statement.rows("lines").stream().anyMatch(row -> row.s("order_no").equals(no)));
+    assertEquals(
+        404,
+        roleRequest(
+                "merchant",
+                "GET",
+                "/finance/statements/" + cycle.s("id"),
+                auth.token("merchant", "other").s("access_token"),
+                null)
+            .getStatusCode()
+            .value());
+    var csvHeaders = new HttpHeaders();
+    csvHeaders.setBearerAuth(merchant);
+    var csv =
+        http.exchange(
+            statement.s("download_url"),
+            HttpMethod.GET,
+            new HttpEntity<>(csvHeaders),
+            String.class);
+    assertTrue(csv.getBody().contains(no));
+    assertFalse(csv.getBody().contains("13900009918"));
+    var decision = d("shop_id", shop, "decision", "approve");
+    roleOk(
+        "admin",
+        "POST",
+        "/finance/settlement-cycles/" + cycle.s("id") + "/decision",
+        admin,
+        decision);
+    assertEquals(
+        409,
+        roleRequest(
+                "admin",
+                "POST",
+                "/finance/settlement-cycles/" + cycle.s("id") + "/decision",
+                admin,
+                decision)
+            .getStatusCode()
+            .value());
+    assertEquals(
+        pendingBefore - cycle.n("net_cents"),
+        ((Number) office.finance(shop).get("pending_cents")).longValue());
+    long before = ((Number) office.finance(shop).get("available_cents")).longValue();
+    String key = id();
+    var withdrawal = d("shop_id", shop, "staff_id", shop, "amount_cents", 10000);
+    var w = payouts.request(shop, shop, withdrawal, key);
+    assertEquals(w.s("id"), payouts.request(shop, shop, withdrawal, key).s("id"));
+    assertEquals(
+        before - 10000, ((Number) office.finance(shop).get("available_cents")).longValue());
+    assertEquals(10000, office.finance(shop).n("frozen_cents"));
+    payouts.decide(w.s("id"), d("decision", "reject", "reason", "测试"), id());
+    var firstPage = roleOk("merchant", "GET", "/finance/ledger?page_size=1", merchant, null);
+    assertEquals(true, firstPage.get("has_more"));
+    var secondPage =
+        roleOk(
+            "merchant",
+            "GET",
+            "/finance/ledger?page_size=1&cursor=" + firstPage.s("next_cursor"),
+            merchant,
+            null);
+    assertNotEquals(
+        firstPage.rows("items").getFirst().s("id"), secondPage.rows("items").getFirst().s("id"));
+    var balances = new HashMap<String, Long>();
+    for (var row :
+        roleOk("merchant", "GET", "/finance/ledger?page_size=100", merchant, null).rows("items"))
+      balances.putIfAbsent(row.s("account"), ((Number) row.get("balance_after_cents")).longValue());
+    for (String account : List.of("pending", "available", "frozen"))
+      assertEquals(
+          ((Number) office.finance(shop).get(account + "_cents")).longValue(),
+          balances.getOrDefault(account, 0L));
+
+    assertEquals(before, ((Number) office.finance(shop).get("available_cents")).longValue());
+    var order = ok("GET", "/orders/" + no, t, null);
+    var line = order.rows("lines").getFirst();
+    var ret =
+        ok(
+            "POST",
+            "/aftersales",
+            t,
+            d(
+                "order_item_id",
+                line.s("id"),
+                "type",
+                "return_refund",
+                "quantity",
+                1,
+                "reason",
+                "商品问题",
+                "amount_cents",
+                line.n("price_cents")));
+    String as = ret.s("as_no");
+    returns.merchant(shop, as, "approve", d("return_address", "演示地址"), id());
+    ok(
+        "POST",
+        "/aftersales/" + as + "/return-shipment",
+        t,
+        d("carrier", "演示", "waybill_no", "BACK001"));
+    int stock = catalog.sku(sku).n("stock");
+    returns.merchant(shop, as, "confirm-return", d("restock", true), id());
+    assertEquals(stock + 1, catalog.sku(sku).n("stock"));
+    assertEquals(
+        before - line.n("price_cents"),
+        ((Number) office.finance(shop).get("available_cents")).longValue());
+  }
+
+  @Test
+  void priceReminderFiresOnlyAfterApprovalAndOnlyOnce() {
+    String who = "reminder-buyer", sku = "P1001-S1";
+    var drafts = new ArrayList<Doc>();
+    var tools = new Assistants.BuyerTools(who, id(), trade, returns, drafts);
+    tools.propose_reminder(sku, "price_drop", catalog.sku(sku).n("price_cents"));
+    assertTrue(db.list("reminder", who).isEmpty());
+    var proposal = drafts.getFirst();
+    db.put("proposal", who, proposal.s("id"), proposal);
+    assistants.decide(
+        "buyer",
+        who,
+        proposal.s("id"),
+        "fixture-sid",
+        d("decision", "approve", "proposal_version", 1),
+        id());
+    reminders.deliver();
+    reminders.deliver();
+    assertEquals(1, db.list("message", who).size());
+    assertEquals("completed", db.list("reminder", who).getFirst().s("status"));
+  }
+
+  @Test
+  void totpMatchesPublishedVector() {
+    assertEquals(
+        1,
+        Credentials.totpStep(
+            "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "287082", Instant.ofEpochSecond(59)));
+    assertEquals(
+        -1,
+        Credentials.totpStep(
+            "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", "287082", Instant.ofEpochSecond(600)));
+  }
+
+  @Autowired FlashSales flash;
+
+  @Test
+  void flashAllocationAndCancellationConserveInventory() {
+    String shop = "s-voyage", who = "flash-buyer";
+    String sku =
+        catalog.products.values().stream()
+            .filter(p -> shop.equals(p.s("shop_id")))
+            .flatMap(p -> p.rows("skus").stream())
+            .filter(s -> s.n("stock") > 3)
+            .findFirst()
+            .orElseThrow()
+            .s("id");
+    int before = catalog.sku(sku).n("stock");
+    var now = Instant.now();
+    var s =
+        flash.create(
+            d(
+                "title",
+                "测试活动",
+                "register_deadline",
+                now.plusSeconds(60).toString(),
+                "starts_at",
+                now.plusSeconds(120).toString(),
+                "ends_at",
+                now.plusSeconds(3600).toString()),
+            id());
+    String sid = s.s("id");
+    var reg =
+        flash.register(
+            shop,
+            sid,
+            d("sku_id", sku, "quantity", 3, "per_user_limit", 1, "flash_price_cents", 1),
+            id());
+    String aid = reg.s("id");
+    flash.decide(aid, d("decision", "approve"), id());
+    assertEquals(before - 3, catalog.sku(sku).n("stock"));
+    assertThrows(Fault.class, () -> flash.live(aid));
+    db.put("flash-session", "platform", sid, s.with("starts_at", now.minusSeconds(10).toString()));
+    db.put("address", who, "address", d("id", "address", "is_default", true));
+    var ticket = flash.admit(who, aid, d(), id());
+    var result = flash.submit(who, aid, ticket, id());
+    assertEquals(result, flash.submit(who, aid, ticket, id()));
+    var t = db.one("trade", who, result.s("trade_no"));
+    assertEquals(1, t.n("pay_cents"));
+    assertEquals(2, db.one("flash-item", "platform", aid).n("remaining"));
+    assertThrows(Fault.class, () -> flash.submit(who, aid, flash.admit(who, aid, d(), id()), id()));
+    office.cancel(who, t.rows("orders").getFirst().s("order_no"), id());
+    assertEquals(3, db.one("flash-item", "platform", aid).n("remaining"));
+    db.put(
+        "flash-session",
+        "platform",
+        sid,
+        s.with(
+            "starts_at",
+            now.minusSeconds(10).toString(),
+            "ends_at",
+            now.minusSeconds(1).toString()));
+    flash.releaseEnded();
+    flash.releaseEnded();
+    assertEquals(before, catalog.sku(sku).n("stock"));
+  }
+
+  @Test
+  void buyingAccountRecoveryRevokesOnlyIntendedSessions() {
+    String phone = "13900000016", password = "LocalSample123";
+    var sms = ok("POST", "/auth/sms-codes", null, d("phone", phone, "scene", "register"));
+    var registered =
+        ok(
+            "POST",
+            "/auth/sessions",
+            null,
+            d(
+                "phone",
+                phone,
+                "sms_code",
+                sms.s("dev_code"),
+                "scene",
+                "register",
+                "password",
+                password,
+                "device_name",
+                "设备甲"));
+    var second =
+        ok(
+            "POST",
+            "/auth/sessions",
+            null,
+            d("phone", phone, "password", password, "device_name", "设备乙"));
+    String access = registered.s("access_token"), refresh = registered.s("refresh_token");
+    var devices = ok("GET", "/me/sessions", access, null).rows("items");
+    assertEquals(2, devices.size());
+    assertEquals(
+        "设备甲",
+        devices.stream()
+            .filter(v -> Boolean.TRUE.equals(v.get("current")))
+            .findFirst()
+            .orElseThrow()
+            .s("device"));
+    var rotated = ok("POST", "/auth/sessions/refresh", null, d("refresh_token", refresh));
+    assertEquals(401, call("GET", "/me/profile", access, null, id()).getStatusCode().value());
+    assertEquals(
+        401,
+        call("POST", "/auth/sessions/refresh", null, d("refresh_token", refresh), id())
+            .getStatusCode()
+            .value());
+    assertEquals(
+        401,
+        call("GET", "/me/profile", rotated.s("access_token"), null, id()).getStatusCode().value());
+    assertEquals(
+        registered.obj("user").s("id"),
+        ok("GET", "/me/profile", second.s("access_token"), null).s("id"));
+    var bind = ok("POST", "/auth/sms-codes", null, d("phone", "13900000017", "scene", "bind"));
+    assertEquals(
+        "139****0017",
+        ok(
+                "PUT",
+                "/me/phone",
+                second.s("access_token"),
+                d("phone", "13900000017", "sms_code", bind.s("dev_code")))
+            .s("phone_masked"));
+    assertEquals(
+        401,
+        call("POST", "/auth/sessions", null, d("phone", phone, "password", password), id())
+            .getStatusCode()
+            .value());
+    var reset = ok("POST", "/auth/sms-codes", null, d("phone", "13900000017", "scene", "reset"));
+    assertEquals(
+        204,
+        call(
+                "POST",
+                "/auth/password-resets",
+                null,
+                d(
+                    "phone",
+                    "13900000017",
+                    "sms_code",
+                    reset.s("dev_code"),
+                    "new_password",
+                    "NewLocalPass123"),
+                id())
+            .getStatusCode()
+            .value());
+    assertEquals(
+        401,
+        call("GET", "/me/profile", second.s("access_token"), null, id()).getStatusCode().value());
+    assertEquals(
+        401,
+        call(
+                "POST",
+                "/auth/sessions/refresh",
+                null,
+                d("refresh_token", second.s("refresh_token")),
+                id())
+            .getStatusCode()
+            .value());
+    assertEquals(
+        registered.obj("user").s("id"),
+        ok("POST", "/auth/sessions", null, d("phone", "13900000017", "password", "NewLocalPass123"))
+            .obj("user")
+            .s("id"));
+  }
+
+  @Autowired Reviews reviews;
+
+  @Test
+  void publishedReviewFollowsFulfillmentModerationAndShopOwnership() {
+    String token = login("13900000018");
+    String shop = "s-voyage";
+    var sku =
+        catalog.products.values().stream()
+            .filter(p -> shop.equals(p.s("shop_id")))
+            .flatMap(p -> p.rows("skus").stream())
+            .filter(s -> s.n("stock") > 2)
+            .findFirst()
+            .orElseThrow();
+    ok("POST", "/me/addresses", token, d("receiver", "测试", "region", "上海", "detail", "测试路"));
+    var session =
+        ok(
+            "POST",
+            "/checkout/sessions",
+            token,
+            d("source", "buy_now", "items", List.of(d("sku_id", sku.s("id"), "quantity", 1))));
+    var placed =
+        ok(
+            "POST",
+            "/orders",
+            token,
+            d("checkout_session_id", session.s("id"), "version", session.s("version")));
+    String no = placed.rows("orders").getFirst().s("order_no");
+    var line = ok("GET", "/orders/" + no, token, null).rows("lines").getFirst();
+    var body =
+        d("order_item_id", line.s("id"), "rating", 4, "content", "到货后商品完好", "anonymous", true);
+    assertEquals(409, call("POST", "/reviews", token, body, id()).getStatusCode().value());
+    ok(
+        "POST",
+        "/trades/" + placed.s("trade_no") + "/payments",
+        token,
+        d("channel", "mockpay_wallet"));
+    office.ship(shop, no, d("carrier", "演示", "waybill_no", "REVIEW"), id());
+    ok("POST", "/orders/" + no + "/confirm-receipt", token, d());
+    var review = ok("POST", "/reviews", token, body);
+    String rid = review.s("id");
+    String path = "/products/" + line.s("product_id") + "/reviews";
+    assertFalse(
+        ok("GET", path, null, null).rows("items").stream().anyMatch(r -> r.s("id").equals(rid)));
+    reviews.moderate(rid, d("decision", "approve"), id(), false);
+    assertEquals("匿名用户", ok("GET", path, null, null).rows("items").getFirst().s("author"));
+    assertThrows(Fault.class, () -> reviews.reply("another-shop", rid, d("content", "回复"), id()));
+    reviews.reply(shop, rid, d("content", "感谢反馈"), id());
+    reviews.appeal(shop, rid, d("reason", "演示申诉"), id());
+    reviews.moderate(rid, d("decision", "approve", "reason", "批准演示"), id(), true);
+    assertFalse(
+        ok("GET", path, null, null).rows("items").stream().anyMatch(r -> r.s("id").equals(rid)));
+    assertEquals(409, call("POST", "/reviews", token, body, id()).getStatusCode().value());
+  }
+
+  @Test
+  void merchantDraftRequiresLiteralEvidenceAndExplicitAdoption() throws Exception {
+    String merchant = auth.token("merchant", "s-voyage").s("access_token"),
+        other = auth.token("merchant", "s-other").s("access_token");
+    var body = d("title", "棉布旅行袋", "category_id", "c-travel");
+    var headers = new HttpHeaders();
+    headers.setBearerAuth(merchant);
+    headers.set("Idempotency-Key", id());
+    String path = "/api/merchant/v1/agent/product-drafts";
+    var entity = new HttpEntity<>(body, headers);
+    String task = http.postForEntity(path, entity, Doc.class).getBody().s("task_id");
+    assertFalse(task.isBlank());
+    assertEquals(task, http.postForEntity(path, entity, Doc.class).getBody().s("task_id"));
+    assertEquals(
+        409,
+        http.postForEntity(path, new HttpEntity<>(body.with("title", "不同请求"), headers), Doc.class)
+            .getStatusCode()
+            .value());
+    var good = awaitDraft(merchant, task);
+    assertEquals("succeeded", good.s("status"), good::toString);
+    var first = good.rows("suggestions").getFirst();
+    assertEquals("subtitle", first.s("field"));
+    assertEquals("棉布", first.s("evidence"));
+    assertEquals("", first.s("current"));
+    assertEquals(
+        404,
+        roleRequest("merchant", "GET", "/agent/product-drafts/" + task, other, null)
+            .getStatusCode()
+            .value());
+    assertEquals(
+        404,
+        roleRequest(
+                "merchant", "POST", "/agent/product-drafts", other, body.with("spu_id", "P1001"))
+            .getStatusCode()
+            .value());
+    var bad =
+        roleOk("merchant", "POST", "/agent/product-drafts", merchant, body.with("title", "无依据样本"));
+    var rejected = awaitDraft(merchant, bad.s("task_id"));
+    assertEquals("failed", rejected.s("status"));
+    assertFalse(rejected.containsKey("suggestions"));
+  }
+
+  private Doc awaitDraft(String merchant, String task) throws InterruptedException {
+    long timeout = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    Doc view;
+    do {
+      view = roleOk("merchant", "GET", "/agent/product-drafts/" + task, merchant, null);
+      if (!view.s("status").equals("running")) return view;
+      Thread.sleep(20);
+    } while (System.nanoTime() < timeout);
+    throw new AssertionError("未完成补全任务 " + task);
+  }
+
+  @Autowired Auth auth;
+
+  ResponseEntity<Doc> roleRequest(String side, String method, String path, String token, Doc body) {
+    var headers = new HttpHeaders();
+    headers.setBearerAuth(token);
+    headers.set("Idempotency-Key", id());
+    return http.exchange(
+        "/api/" + side + "/v1" + path,
+        HttpMethod.valueOf(method),
+        new HttpEntity<>(body, headers),
+        Doc.class);
+  }
+
+  Doc roleOk(String side, String method, String path, String token, Doc body) {
+    var res = roleRequest(side, method, path, token, body);
+    assertTrue(res.getStatusCode().is2xxSuccessful(), res::toString);
+    return res.getBody();
+  }
+
+  @Test
+  void revisedProductStaysPrivateUntilApprovedAndCheckoutRevalidatesListing() {
+    String shop = "s-voyage",
+        merchant = auth.token("merchant", shop).s("access_token"),
+        admin = auth.token("admin", "ops").s("access_token");
+    var input =
+        d(
+            "title",
+            "演示新品证据一",
+            "category_id",
+            "c-travel",
+            "images",
+            List.of("travel-set"),
+            "attributes",
+            d("材料", "棉"),
+            "spec_dims",
+            List.of(),
+            "skus",
+            List.of(d("spec", d(), "price_cents", 1350, "stock", 4)),
+            "shipping_template_id",
+            "default");
+    var draft = roleOk("merchant", "POST", "/products", merchant, input);
+    String pid = draft.s("id"),
+        path = "/products/" + pid,
+        sku = draft.rows("skus").getFirst().s("id");
+    assertEquals(404, call("GET", path, null, null, id()).getStatusCode().value());
+    var audit =
+        roleOk("merchant", "POST", path + "/submit", merchant, d("version", draft.n("version")));
+    var accept =
+        d("decision", "approve", "spu_ids", List.of(pid), "versions", d(pid, audit.s("version")));
+    roleOk("admin", "POST", "/products/audit", admin, accept);
+    assertEquals(404, call("GET", path, null, null, id()).getStatusCode().value());
+    roleOk("merchant", "POST", "/products/batch/on-shelf", merchant, d("ids", List.of(pid)));
+    assertEquals(input.s("title"), ok("GET", path, null, null).s("title"));
+    var edit = roleOk("merchant", "GET", path, merchant, null);
+    var pending = roleOk("merchant", "PUT", path, merchant, edit.with("title", "演示新品证据二"));
+    assertEquals(input.s("title"), ok("GET", path, null, null).s("title"));
+    assertEquals(
+        412,
+        roleRequest("admin", "POST", "/products/audit", admin, accept).getStatusCode().value());
+    var review = roleOk("admin", "GET", path + "/audit", admin, null);
+    var stamp = review.obj("revision").get("submitted_at_ms");
+    office.adjust(shop, sku, -1, "测试审核期间库存变化");
+    roleOk(
+        "admin",
+        "POST",
+        "/products/audit",
+        admin,
+        accept.with(
+            "versions", d(pid, pending.s("version")), "revision_submitted_at_ms", d(pid, stamp)));
+    assertEquals(3, catalog.sku(sku).n("stock"));
+    assertEquals("演示新品证据二", ok("GET", path, null, null).s("title"));
+    var skuRows =
+        roleOk("merchant", "GET", "/products/skus?ids=" + pid, merchant, null).rows("items");
+    assertEquals(sku, skuRows.getFirst().s("sku_id"));
+    var priceResult =
+        roleOk(
+            "merchant",
+            "POST",
+            "/products/batch/price",
+            merchant,
+            d(
+                "items",
+                List.of(
+                    d("sku_id", sku, "price_cents", 1400),
+                    d("sku_id", "unknown", "price_cents", 1))));
+    assertEquals(true, priceResult.rows("results").getFirst().get("ok"));
+    assertEquals("NOT_FOUND", priceResult.rows("results").getLast().s("code"));
+    assertEquals(1400, catalog.sku(sku).n("price_cents"));
+    roleOk("admin", "POST", path + "/takedown", admin, d("reason", "库存资料核对"));
+    assertEquals(404, call("GET", path, null, null, id()).getStatusCode().value());
+    assertEquals(
+        409,
+        roleRequest(
+                "merchant", "POST", "/products/batch/on-shelf", merchant, d("ids", List.of(pid)))
+            .getStatusCode()
+            .value());
+    roleOk("admin", "POST", path + "/restore", admin, d("reason", "运营复核完成"));
+    assertEquals(pid, ok("GET", path, null, null).s("id"));
+    String buyer = login("13900000019");
+    ok("POST", "/me/addresses", buyer, d("receiver", "验收", "detail", "测试路", "region", "上海"));
+    ok("POST", "/cart/items", buyer, d("sku_id", sku, "quantity", 1));
+    var session = ok("POST", "/checkout/sessions", buyer, d("source", "cart"));
+    roleOk("merchant", "POST", "/products/batch/off-shelf", merchant, d("ids", List.of(pid)));
+    assertEquals(
+        "off_shelf",
+        ok("GET", "/cart", buyer, null).rows("invalid").getFirst().s("invalid_reason"));
+    assertEquals(
+        409,
+        call(
+                "POST",
+                "/orders",
+                buyer,
+                d("checkout_session_id", session.s("id"), "version", session.s("version")),
+                id())
+            .getStatusCode()
+            .value());
+    assertEquals(3, catalog.sku(sku).n("stock"));
+  }
+
+  @Test
+  void shippingFeeAndImageReceiptsSurviveRetriesAndStayShopScoped() throws Exception {
+    String shop = "s-voyage",
+        merchant = auth.token("merchant", shop).s("access_token"),
+        other = auth.token("merchant", "s-other").s("access_token");
+    var out = new java.io.ByteArrayOutputStream();
+    javax.imageio.ImageIO.write(
+        new java.awt.image.BufferedImage(1, 1, java.awt.image.BufferedImage.TYPE_INT_RGB),
+        "png",
+        out);
+    byte[] picture = out.toByteArray();
+    var presign =
+        roleOk(
+            "merchant",
+            "POST",
+            "/uploads/presign",
+            merchant,
+            d("content_type", "image/png", "size", picture.length));
+    var h = new HttpHeaders();
+    h.setBearerAuth(other);
+    h.setContentType(MediaType.IMAGE_PNG);
+    h.set("Idempotency-Key", id());
+    String upload = presign.s("upload_url");
+    assertEquals(
+        404,
+        http.exchange(upload, HttpMethod.PUT, new HttpEntity<>(picture, h), Doc.class)
+            .getStatusCode()
+            .value());
+    h.setBearerAuth(merchant);
+    for (int i = 0; i < 2; i++) {
+      var r = http.exchange(upload, HttpMethod.PUT, new HttpEntity<>(picture, h), Doc.class);
+      assertEquals(201, r.getStatusCode().value());
+    }
+    String publicUrl = presign.s("url");
+    assertArrayEquals(picture, http.getForObject(publicUrl, byte[].class));
+    h.set("Idempotency-Key", id());
+    var license =
+        http.exchange(
+                "/api/merchant/v1/onboarding/licenses",
+                HttpMethod.POST,
+                new HttpEntity<>(picture, h),
+                Doc.class)
+            .getBody()
+            .s("key");
+    assertEquals(
+        404, http.getForEntity(Images.PUBLIC_PATH + license, String.class).getStatusCode().value());
+    assertEquals(
+        404,
+        roleRequest("merchant", "GET", "/onboarding/licenses/" + license, other, null)
+            .getStatusCode()
+            .value());
+    var fee =
+        d(
+            "name",
+            "演示计重模板",
+            "charge_by",
+            "weight",
+            "first_unit",
+            1,
+            "first_cents",
+            600,
+            "extra_unit",
+            1,
+            "extra_cents",
+            200,
+            "excluded_regions",
+            List.of("不配送地区"));
+    var tmpl = roleOk("merchant", "POST", "/shop/shipping-templates", merchant, fee);
+    var body =
+        d(
+            "title",
+            "演示配送商品",
+            "category_id",
+            "c-travel",
+            "images",
+            List.of(publicUrl),
+            "spec_dims",
+            List.of(),
+            "skus",
+            List.of(d("spec", d(), "price_cents", 1500, "stock", 20, "weight_g", 800)),
+            "shipping_template_id",
+            tmpl.s("id"));
+    assertEquals(
+        404,
+        roleRequest(
+                "merchant",
+                "POST",
+                "/products",
+                other,
+                body.with("shipping_template_id", "default"))
+            .getStatusCode()
+            .value());
+    var prod = roleOk("merchant", "POST", "/products", merchant, body);
+    String pid = prod.s("id"), sku = prod.rows("skus").getFirst().s("id");
+    var pending =
+        roleOk(
+            "merchant",
+            "POST",
+            "/products/" + pid + "/submit",
+            merchant,
+            d("version", prod.s("version")));
+    String admin = auth.token("admin", "ops").s("access_token");
+    roleOk(
+        "admin",
+        "POST",
+        "/products/audit",
+        admin,
+        d(
+            "spu_ids",
+            List.of(pid),
+            "versions",
+            d(pid, pending.s("version")),
+            "decision",
+            "approve"));
+    roleOk("merchant", "POST", "/products/batch/on-shelf", merchant, d("ids", List.of(pid)));
+    String buyer = login("13900000020");
+    ok("POST", "/me/addresses", buyer, d("receiver", "演示", "region", "上海", "detail", "演示路"));
+    var buy = d("source", "buy_now", "items", List.of(d("sku_id", sku, "quantity", 3)));
+    var session = ok("POST", "/checkout/sessions", buyer, buy);
+    assertEquals(1000, session.obj("price").n("shipping_cents"));
+    assertEquals(5500, session.obj("price").n("payable_cents"));
+    var updated = fee.with("first_cents", 700);
+    roleOk("merchant", "PUT", "/shop/shipping-templates/" + tmpl.s("id"), merchant, updated);
+    assertEquals(
+        409,
+        call(
+                "POST",
+                "/orders",
+                buyer,
+                d("checkout_session_id", session.s("id"), "version", session.s("version")),
+                id())
+            .getStatusCode()
+            .value());
+    assertEquals(20, catalog.sku(sku).n("stock"));
+    session = ok("POST", "/checkout/sessions", buyer, buy);
+    var order =
+        ok(
+            "POST",
+            "/orders",
+            buyer,
+            d("checkout_session_id", session.s("id"), "version", session.s("version")));
+    assertEquals(5600, order.n("pay_cents"));
+    assertEquals(
+        1100,
+        ok("GET", "/orders/" + order.rows("orders").getFirst().s("order_no"), buyer, null)
+            .obj("price")
+            .n("shipping_cents"));
+    assertEquals(
+        409,
+        roleRequest(
+                "merchant", "DELETE", "/shop/shipping-templates/" + tmpl.s("id"), merchant, null)
+            .getStatusCode()
+            .value());
+  }
+
+  Doc staffLogin(String account, String password) {
+    var captcha = http.getForObject("/api/merchant/v1/auth/captcha", Doc.class);
+    String svg =
+        new String(
+            Base64.getDecoder().decode(captcha.s("image").split(",")[1]),
+            java.nio.charset.StandardCharsets.UTF_8);
+    var match = java.util.regex.Pattern.compile(">(\\d{6})<").matcher(svg);
+    assertTrue(match.find());
+    var res =
+        http.postForEntity(
+            "/api/merchant/v1/auth/sessions",
+            d(
+                "account",
+                account,
+                "password",
+                password,
+                "captcha_id",
+                captcha.s("captcha_id"),
+                "captcha_code",
+                match.group(1)),
+            Doc.class);
+    assertTrue(res.getStatusCode().is2xxSuccessful());
+    return res.getBody();
+  }
+
+  @Test
+  void visitsUseFirstSourcePerShopAndShanghaiDay() {
+    String shop = "s-voyage",
+        merchant = auth.token("merchant", shop).s("access_token"),
+        day = LocalDate.now(ZoneId.of("Asia/Shanghai")).toString();
+    String route = "/data/trends?from=" + day + "&to=" + day;
+    var before = roleOk("merchant", "GET", route, merchant, null);
+    String path = "/api/buyer/v1/products/P1001/views";
+    var response = http.postForEntity(path, d("source", "search"), Void.class);
+    assertEquals(204, response.getStatusCode().value());
+    var cookie = response.getHeaders().getFirst("Set-Cookie");
+    assertNotNull(cookie);
+    assertTrue(cookie.contains("HttpOnly"));
+    var headers = new HttpHeaders();
+    headers.set("Cookie", cookie.split(";", 2)[0]);
+    assertEquals(
+        204,
+        http.postForEntity(path, new HttpEntity<>(d("source", "feed"), headers), Void.class)
+            .getStatusCode()
+            .value());
+    var after = roleOk("merchant", "GET", route, merchant, null);
+    assertEquals(before.obj("summary").n("visitors") + 1, after.obj("summary").n("visitors"));
+    assertEquals(1, after.rows("items").size());
+    assertTrue(after.rows("sources").stream().anyMatch(row -> row.s("source").equals("搜索")));
+    assertEquals(
+        422,
+        roleRequest("merchant", "GET", "/data/trends?from=2000-01-01&to=" + day, merchant, null)
+            .getStatusCode()
+            .value());
+  }
+
+  @Test
+  void couponMetricsCountPaymentAndReleaseUnpaidReservations() {
+    String shop = "s-voyage",
+        merchant = auth.token("merchant", shop).s("access_token"),
+        buyer = login("13900001013");
+    var template =
+        roleOk(
+            "merchant",
+            "POST",
+            "/coupons/templates",
+            merchant,
+            d(
+                "title",
+                "验收券",
+                "kind",
+                "full_reduction",
+                "value",
+                1,
+                "threshold_cents",
+                2,
+                "per_user_limit",
+                1,
+                "total",
+                10,
+                "valid_from",
+                Instant.now().minusSeconds(120).toString(),
+                "valid_to",
+                Instant.now().plusSeconds(3600).toString()));
+    String id = template.s("id"), stat = "/coupons/templates/" + id + "/stats";
+    var coupon = ok("POST", "/coupons/" + id + "/claims", buyer, d());
+    ok("POST", "/me/addresses", buyer, d("receiver", "验收", "region", "北京", "detail", "测试地址"));
+    for (boolean pay : List.of(false, true)) {
+      var checkout =
+          ok(
+              "POST",
+              "/checkout/sessions",
+              buyer,
+              d("source", "buy_now", "items", List.of(d("sku_id", "P1001-S1", "quantity", 1))));
+      var selected =
+          ok(
+              "PATCH",
+              "/checkout/sessions/" + checkout.s("id"),
+              buyer,
+              d("version", checkout.s("version"), "shop_coupons", d(shop, coupon.s("id"))));
+      var order =
+          ok(
+              "POST",
+              "/orders",
+              buyer,
+              d("checkout_session_id", checkout.s("id"), "version", selected.s("version")));
+      assertEquals(0, roleOk("merchant", "GET", stat, merchant, null).n("used"));
+      assertEquals(
+          1, ok("GET", "/me/coupons?status=locked", buyer, null).obj("counts").n("locked"));
+      if (pay)
+        ok(
+            "POST",
+            "/trades/" + order.s("trade_no") + "/payments",
+            buyer,
+            d("channel", "mockpay_wallet"));
+      else
+        ok(
+            "POST",
+            "/orders/" + order.rows("orders").getFirst().s("order_no") + "/cancel",
+            buyer,
+            d());
+    }
+    var ranking = roleOk("merchant", "GET", "/data/product-ranking?by=sales", merchant, null);
+    assertTrue(
+        ranking.rows("items").stream()
+            .anyMatch(row -> row.s("product_id").equals("P1001") && row.n("sales") > 0));
+    var stats = roleOk("merchant", "GET", stat, merchant, null);
+    assertEquals(1, stats.n("claimed"));
+    assertEquals(1, stats.n("used"));
+    assertEquals(1, stats.n("discount_cents"));
+    assertEquals(1, stats.rows("daily").getFirst().n("used"));
+    assertEquals(
+        404,
+        roleRequest(
+                "merchant", "GET", stat, auth.token("merchant", "s-other").s("access_token"), null)
+            .getStatusCode()
+            .value());
+  }
+
+  @Test
+  void shopRenamingUsesASeparateReviewVersion() {
+    String shop =
+        catalog.shops.keySet().stream()
+            .filter(id -> !id.equals("s-voyage"))
+            .findFirst()
+            .orElseThrow();
+    String owner = auth.token("merchant", shop).s("access_token"),
+        admin = auth.token("admin", "ops").s("access_token");
+    String original = roleOk("merchant", "GET", "/shop/profile", owner, null).s("name");
+    var changed =
+        roleOk("merchant", "PUT", "/shop/profile", owner, d("name", "新门店名称A", "intro", "经营户外装备"));
+    assertEquals(original, changed.s("name"));
+    assertEquals("新门店名称A", changed.s("pending_name"));
+    assertFalse(ok("GET", "/shops/" + shop, null, null).containsKey("pending_name"));
+    var pending =
+        roleOk("admin", "GET", "/shop-name-reviews", admin, null).rows("items").getFirst();
+    roleOk("merchant", "PUT", "/shop/profile", owner, d("name", "新门店名称B", "intro", "经营户外装备"));
+    String decision = "/shop-name-reviews/" + shop + "/decision";
+    assertEquals(
+        412,
+        roleRequest(
+                "admin",
+                "POST",
+                decision,
+                admin,
+                d("revision", pending.s("revision"), "decision", "approve"))
+            .getStatusCode()
+            .value());
+    var current =
+        roleOk("admin", "GET", "/shop-name-reviews", admin, null).rows("items").getFirst();
+    roleOk(
+        "admin",
+        "POST",
+        decision,
+        admin,
+        d("revision", current.s("revision"), "decision", "approve"));
+    assertEquals("新门店名称B", ok("GET", "/shops/" + shop, null, null).s("name"));
+  }
+
+  @Test
+  void merchantTeamActivationRoleChangeAndRemoval() {
+    String owner = auth.token("merchant", "s-voyage").s("access_token"),
+        phone = "13900001012",
+        password = "LocalTeamFixture42";
+    var invited =
+        roleOk(
+            "merchant",
+            "POST",
+            "/shop/staff",
+            owner,
+            d("phone", phone, "name", "验收店员", "role", "operator"));
+    String staff = invited.s("id"), code = invited.s("activation_code");
+    assertFalse(code.isBlank());
+    assertFalse(json(roleOk("merchant", "GET", "/shop/staff", owner, null)).contains(code));
+    var activation = d("phone", phone, "activation_code", code, "password", password);
+    String endpoint = "/api/merchant/v1/auth/activation";
+    assertEquals(204, http.postForEntity(endpoint, activation, Void.class).getStatusCode().value());
+    assertEquals(401, http.postForEntity(endpoint, activation, Void.class).getStatusCode().value());
+    var login = staffLogin(phone, password);
+    String identity = login.obj("session").s("access_token");
+    assertEquals("operator", login.rows("shops").getFirst().s("role"));
+    assertEquals(
+        403, roleRequest("merchant", "GET", "/inventory", identity, null).getStatusCode().value());
+    var selected =
+        roleOk("merchant", "POST", "/auth/sessions/shop", identity, d("shop_id", "s-voyage"));
+    String token = selected.obj("session").s("access_token");
+    assertEquals(staff, roleOk("merchant", "GET", "/me", token, null).obj("staff").s("id"));
+    assertTrue(roleOk("merchant", "GET", "/inventory", token, null).n("total") > 0);
+    assertEquals(
+        403, roleRequest("merchant", "GET", "/orders", token, null).getStatusCode().value());
+    assertEquals(
+        403, roleRequest("merchant", "GET", "/shop/staff", token, null).getStatusCode().value());
+    roleOk("merchant", "PUT", "/shop/staff/" + staff, owner, d("role", "service"));
+    assertEquals(
+        403, roleRequest("merchant", "GET", "/inventory", token, null).getStatusCode().value());
+    assertEquals(
+        200, roleRequest("merchant", "GET", "/orders", token, null).getStatusCode().value());
+    roleOk("merchant", "DELETE", "/shop/staff/" + staff, owner, null);
+    assertEquals(
+        401, roleRequest("merchant", "GET", "/orders", token, null).getStatusCode().value());
+    assertEquals(
+        404,
+        roleRequest("merchant", "POST", "/auth/sessions/shop", identity, d("shop_id", "s-voyage"))
+            .getStatusCode()
+            .value());
+  }
+
+  @Test
+  void onboardingRequiresOwnedDocumentsAndVersionedApprovalBeforeShopAccess() throws Exception {
+    String admin = auth.token("admin", "ops").s("access_token"),
+        account = "fixture-merchant",
+        password = "LocalMerchant123";
+    roleOk(
+        "admin",
+        "POST",
+        "/merchants/accounts",
+        admin,
+        d("account", account, "name", "演示商家", "password", password));
+    var login = staffLogin(account, password);
+    assertTrue(login.rows("shops").isEmpty());
+    String applicant = login.obj("session").s("access_token");
+    assertEquals(
+        403, roleRequest("merchant", "GET", "/inventory", applicant, null).getStatusCode().value());
+    var form =
+        d(
+            "entity_type",
+            "company",
+            "entity_name",
+            "演示主体",
+            "credit_code",
+            "91310000AAAAAAAAAA",
+            "legal_person",
+            "测试甲",
+            "contact_name",
+            "测试乙",
+            "contact_phone",
+            "13900000023");
+    var created = roleOk("merchant", "POST", "/onboarding/applications", applicant, form);
+    String aid = created.s("id"),
+        app = "/onboarding/applications/" + aid,
+        review = "/merchants/applications/" + aid;
+    var p = new java.io.ByteArrayOutputStream();
+    javax.imageio.ImageIO.write(
+        new java.awt.image.BufferedImage(2, 2, java.awt.image.BufferedImage.TYPE_INT_RGB),
+        "png",
+        p);
+    var h = new HttpHeaders();
+    h.setBearerAuth(applicant);
+    h.setContentType(MediaType.IMAGE_PNG);
+    h.set("Idempotency-Key", id());
+    String image =
+        http.exchange(
+                "/api/merchant/v1/onboarding/licenses",
+                HttpMethod.POST,
+                new HttpEntity<>(p.toByteArray(), h),
+                Doc.class)
+            .getBody()
+            .s("key");
+    var updated =
+        roleOk(
+            "merchant",
+            "PUT",
+            app,
+            applicant,
+            d(
+                "version",
+                created.n("version"),
+                "shop_name",
+                "旅行试验店",
+                "categories",
+                List.of("c-travel"),
+                "license_images",
+                List.of(image)));
+    var submitted =
+        roleOk("merchant", "POST", app + "/submit", applicant, d("version", updated.n("version")));
+    assertEquals(
+        404,
+        roleRequest(
+                "admin",
+                "GET",
+                review + "/licenses/" + image + "?version=" + updated.n("version"),
+                admin,
+                null)
+            .getStatusCode()
+            .value());
+    assertEquals(
+        "image/png",
+        roleOk(
+                "admin",
+                "GET",
+                review + "/licenses/" + image + "?version=" + submitted.n("version"),
+                admin,
+                null)
+            .s("content_type"));
+    var decision =
+        d(
+            "decision",
+            "approve",
+            "version",
+            submitted.n("version"),
+            "commission_plan_id",
+            "1",
+            "category_ids",
+            List.of("c-travel"));
+    assertEquals(
+        412,
+        roleRequest("admin", "POST", review + "/decision", admin, decision.with("version", 1))
+            .getStatusCode()
+            .value());
+    var approved = roleOk("admin", "POST", review + "/decision", admin, decision);
+    String shop = approved.s("shop_id");
+    assertEquals(shop, staffLogin(account, password).rows("shops").getFirst().s("id"));
+    String scoped =
+        roleOk("merchant", "POST", "/auth/sessions/shop", applicant, d("shop_id", shop))
+            .obj("session")
+            .s("access_token");
+    assertEquals("旅行试验店", roleOk("merchant", "GET", "/me", scoped, null).obj("shop").s("name"));
+    assertEquals(
+        404,
+        roleRequest("merchant", "POST", "/auth/sessions/shop", applicant, d("shop_id", "s-voyage"))
+            .getStatusCode()
+            .value());
+    roleOk("admin", "POST", "/merchants/" + shop + "/freeze", admin, d("reason", "测试"));
+    assertEquals(
+        403, roleRequest("merchant", "GET", "/inventory", scoped, null).getStatusCode().value());
+    roleOk("admin", "POST", "/merchants/" + shop + "/unfreeze", admin, d("reason", "测试恢复"));
+    assertEquals(
+        200, roleRequest("merchant", "GET", "/inventory", scoped, null).getStatusCode().value());
+  }
+}

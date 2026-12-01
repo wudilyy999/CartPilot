@@ -3,7 +3,7 @@
  * 买家端实时产生的订单仍在 trade.orders；这里只补足运营检索需要的历史体量，不影响买家与商家的数据。
  */
 import { createHash } from 'node:crypto'
-import type { OrderStatus } from '@voyacart/contracts'
+import type { OrderStatus } from '@cartpilot/contracts'
 import { products, shop, specLabel } from './catalog'
 
 export const phoneFingerprint = (phone: string) => createHash('sha256').update(`vc-phone:${phone}`).digest('hex')

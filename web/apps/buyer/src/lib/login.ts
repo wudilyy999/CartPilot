@@ -1,4 +1,4 @@
-import type { BuyerProfile, Session } from '@voyacart/contracts'
+import type { BuyerProfile, Session } from '@cartpilot/contracts'
 import { client } from './api'
 import { safeRedirect, session } from './session'
 

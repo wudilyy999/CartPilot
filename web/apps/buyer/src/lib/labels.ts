@@ -1,4 +1,4 @@
-import type { AftersaleStatus, MessageType, OrderStatus } from '@voyacart/contracts'
+import type { AftersaleStatus, MessageType, OrderStatus } from '@cartpilot/contracts'
 
 export const ORDER_STATUS: Record<OrderStatus, string> = {
   pending_payment: '待付款',

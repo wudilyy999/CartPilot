@@ -1,8 +1,8 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { formatCents, formatDate, formatTime } from '@voyacart/api-client'
-import type { ShippingTemplate, ShopStaff, StaffRole } from '@voyacart/contracts'
-import { Note, Tag } from '@voyacart/ui'
+import { formatCents, formatDate, formatTime } from '@cartpilot/api-client'
+import type { ShippingTemplate, ShopStaff, StaffRole } from '@cartpilot/contracts'
+import { Note, Tag } from '@cartpilot/ui'
 import { App, Button, Checkbox, Form, Input, InputNumber, Modal, Radio, Select, Table, Tabs, Upload } from 'antd'
 import { ImagePlus, Plus } from 'lucide-react'
 import { useState } from 'react'
@@ -83,7 +83,7 @@ function ProfileForm({ profile }: { profile: Profile }) {
         <div className="m-profile-head__main">
           <p className="m-profile-name">{profile.name}</p>
           <p className="m-faint vc-num">
-            评分 {profile.rating.toFixed(1)} · {profile.followers.toLocaleString('zh-CN')} 人关注 · {formatDate(profile.opened_at)} 开店
+            评分 {profile.rating.toFixed(1)} · {profile.followers.toLocaleString('zh-CN')} 人关注 · {profile.opened_at ? `${formatDate(profile.opened_at)} 开店` : '开店日期未记录'}
           </p>
         </div>
         <Upload
@@ -495,7 +495,7 @@ function StaffTab() {
                     />
                   ),
               },
-              { title: '加入时间', dataIndex: 'joined_at', width: 140, render: (v: string) => <span className="m-muted vc-num">{formatDate(v)}</span> },
+              { title: '加入时间', dataIndex: 'joined_at', width: 140, render: (v: string) => <span className="m-muted vc-num">{v ? formatDate(v) : '—'}</span> },
               { title: '最近登录', dataIndex: 'last_login_at', width: 150, render: (v?: string) => (v ? <span className="m-muted vc-num">{formatTime(v)}</span> : <span className="m-faint">从未登录</span>) },
               {
                 title: '',
@@ -536,15 +536,23 @@ function StaffTab() {
 
 function InviteModal({ onClose, onSaved }: { onClose: () => void; onSaved: () => void }) {
   const [form] = Form.useForm<{ phone: string; name: string; role: InvitableRole }>()
+  const [activationCode, setActivationCode] = useState('')
   const role = Form.useWatch('role', form)
   const invite = useWrite(
-    (input: { phone: string; name: string; role: InvitableRole }, key) => api<ShopStaff>('/shop/staff', { method: 'POST', body: input, idempotencyKey: key }),
-    () => {
+    (input: { phone: string; name: string; role: InvitableRole }, key) => api<ShopStaff & { activation_code?: string }>('/shop/staff', { method: 'POST', body: input, idempotencyKey: key }),
+    (staff) => {
       onSaved()
-      onClose()
+      if (staff.activation_code) setActivationCode(staff.activation_code)
+      else onClose()
     },
   )
   const errors = fieldErrors(invite.state.status === 'error' ? invite.state.error : undefined)
+  if (activationCode) return (
+    <Modal open title="员工激活码" okText="已交给员工" cancelButtonProps={{ hidden: true }} onOk={onClose} onCancel={onClose}>
+      <p>请将激活码私下交给员工。员工可以在商家登录页设置密码，激活码 24 小时内有效。</p>
+      <Input.TextArea readOnly aria-label="员工激活码" value={activationCode} autoSize />
+    </Modal>
+  )
   return (
     <Modal open title="添加员工" okText="添加" onCancel={onClose} confirmLoading={invite.pending} destroyOnHidden onOk={() => void form.validateFields().then((v) => invite.run({ ...v, name: v.name.trim() }))}>
       <Form form={form} layout="vertical" requiredMark={false} initialValues={{ role: 'operator' }} disabled={invite.pending}>

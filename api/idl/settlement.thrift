@@ -1,5 +1,5 @@
 // settlement 服务：复式记账、佣金、结算与提现（docs/platform/08 §6、09 §11）。ID i64，金额分。
-namespace go settlement
+namespace java dev.cartpilot.contract.settlement
 
 struct ByIdReq { 1: required i64 id }
 struct Empty { }

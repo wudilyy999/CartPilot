@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { Button } from '@voyacart/ui'
+import { Button } from '@cartpilot/ui'
 import { useState } from 'react'
 import { Agreement, AuthLayout } from '../components/AuthLayout'
 import { ActionError, fieldError } from '../components/Page'

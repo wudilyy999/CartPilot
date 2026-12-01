@@ -24,7 +24,7 @@ import type {
   Shop,
   ShopBrief,
   UserCoupon,
-} from '@voyacart/contracts'
+} from '@cartpilot/contracts'
 
 export interface FlashItemView extends FlashItem {
   sold_out: boolean

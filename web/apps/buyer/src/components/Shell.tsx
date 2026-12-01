@@ -1,10 +1,10 @@
 import * as Dropdown from '@radix-ui/react-dropdown-menu'
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter, useRouterState } from '@tanstack/react-router'
-import { AssistantPanel } from '@voyacart/agent-ui'
-import { ApiError } from '@voyacart/api-client'
-import type { ProductCard } from '@voyacart/contracts'
-import { Logo, ProductImage } from '@voyacart/ui'
+import { AssistantPanel } from '@cartpilot/agent-ui'
+import { ApiError } from '@cartpilot/api-client'
+import type { ProductCard } from '@cartpilot/contracts'
+import { Logo, ProductImage } from '@cartpilot/ui'
 import { clsx } from 'clsx'
 import { Bell, House, LayoutGrid, LogOut, Monitor, Moon, Search, ShoppingBag, Sparkles, Sun, User, X } from 'lucide-react'
 import { useEffect, type ReactNode } from 'react'
@@ -175,7 +175,7 @@ function Nav() {
   return (
     <header className="b-nav">
       <div className="b-nav__inner">
-        <Link to="/" className="b-nav__logo" aria-label="Voyacart 首页">
+        <Link to="/" className="b-nav__logo" aria-label="CartPilot 首页">
           <Logo size={22} />
         </Link>
         <nav className="b-nav__links" aria-label="主导航">
@@ -271,7 +271,7 @@ function Assistant() {
       onOpenChange={setOpen}
       status={status.data}
       approvableProposalKinds={status.data?.approvable_proposal_kinds ?? []}
-      title="Voyacart 助手"
+      title="CartPilot 助手"
       threadKey={thread.nonce}
       conversationId={thread.conversationId}
       onCreated={setConversation}
@@ -367,7 +367,7 @@ function Footer() {
       <div className="b-wrap">
         <p>商品由入驻商家提供并经平台审核，价格以下单结算时为准。</p>
         <div className="b-footer__row">
-          <span>Copyright © 2026 Voyacart 多商家平台</span>
+          <span>Copyright © 2026 CartPilot 多商家平台</span>
           <ThemeChoice />
         </div>
       </div>

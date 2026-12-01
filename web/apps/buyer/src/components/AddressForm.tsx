@@ -1,5 +1,5 @@
-import type { Address } from '@voyacart/contracts'
-import { Button } from '@voyacart/ui'
+import type { Address } from '@cartpilot/contracts'
+import { Button } from '@cartpilot/ui'
 import { useState } from 'react'
 import { useAction } from '../lib/action'
 import { client, queryClient } from '../lib/api'

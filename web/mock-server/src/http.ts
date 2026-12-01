@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto'
 import type { Context, MiddlewareHandler, Next } from 'hono'
-import type { ApiErrorBody } from '@voyacart/contracts'
+import type { ApiErrorBody } from '@cartpilot/contracts'
 
 /** 业务错误：路由抛出后由统一处理器转换为接口约定的错误体。 */
 export class Fail extends Error {

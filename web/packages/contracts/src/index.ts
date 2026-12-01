@@ -462,6 +462,7 @@ export interface Conversation {
 export type ProposalKind =
   | 'cart_changes'
   | 'checkout'
+  | 'checkout_submit'
   | 'coupon_claims'
   | 'aftersale'
   | 'automation'
@@ -862,7 +863,7 @@ export interface Statement {
   refund_cents: Cents
   subsidy_cents: Cents
   net_cents: Cents
-  status: 'pending_review' | 'settled'
+  status: 'pending_review' | 'settled' | 'rejected'
   settled_at?: ISODate
 }
 
@@ -1020,7 +1021,7 @@ export interface SettlementBatch {
   period: string
   shop_count: number
   net_cents: Cents
-  status: 'pending_review' | 'settled'
+  status: 'pending_review' | 'settled' | 'rejected'
   created_at: ISODate
 }
 
@@ -1066,13 +1067,13 @@ export interface AiMetrics {
   success_rate: number
   avg_duration_ms: number
   tokens: number
-  cost_cents: Cents
+  cost_cents: Cents | null
   unmetered_calls?: number
   degraded_count: number
   proposals_created: number
   proposal_approval_rate: number
   automation_triggers: number
-  daily: { date: string; runs: number; success_rate: number; cost_cents: Cents }[]
+  daily: { date: string; runs: number; success_rate: number; cost_cents: Cents | null }[]
   by_tool: { tool: string; calls: number; error_rate: number; p95_ms: number }[]
 }
 

@@ -1,5 +1,5 @@
 import { act, renderHook } from '@testing-library/react'
-import { ApiError } from '@voyacart/api-client'
+import { ApiError } from '@cartpilot/api-client'
 import { describe, expect, it } from 'vitest'
 import { createWriteKeys, sendWrite, useWrite } from './write'
 

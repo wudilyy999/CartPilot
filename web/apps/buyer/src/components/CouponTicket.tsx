@@ -1,6 +1,6 @@
 import { useNavigate, useRouterState } from '@tanstack/react-router'
-import { ApiError, formatDate } from '@voyacart/api-client'
-import type { CouponTemplate } from '@voyacart/contracts'
+import { ApiError, formatDate } from '@cartpilot/api-client'
+import type { CouponTemplate } from '@cartpilot/contracts'
 import { clsx } from 'clsx'
 import { useState } from 'react'
 import { useAction } from '../lib/action'

@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { relativeTime } from '@voyacart/api-client'
-import { AssistantThread, ProposalCard } from '@voyacart/agent-ui'
-import type { AgentMessage, Conversation, CursorPage } from '@voyacart/contracts'
-import { EmptyState, ErrorState, Price, ProductImage, Skeleton } from '@voyacart/ui'
+import { relativeTime } from '@cartpilot/api-client'
+import { AssistantThread, ProposalCard } from '@cartpilot/agent-ui'
+import type { AgentMessage, Conversation, CursorPage } from '@cartpilot/contracts'
+import { EmptyState, ErrorState, Price, ProductImage, Skeleton } from '@cartpilot/ui'
 import { clsx } from 'clsx'
 import { Plus, Sparkles } from 'lucide-react'
 import { client, queryClient } from '../lib/api'
@@ -61,7 +61,7 @@ export function AssistantPage({ conversationId }: { conversationId?: string }) {
       <section className="b-assistant__chat" aria-label="对话">
         <header className="b-assistant__head">
           <h1>
-            <Sparkles aria-hidden /> {detail.data?.title || 'Voyacart 助手'}
+            <Sparkles aria-hidden /> {detail.data?.title || 'CartPilot 助手'}
           </h1>
           {status.data && <span className={clsx('b-pill', !status.data.available && 'is-warn')}>{status.data.available ? status.data.model_label : '暂不可用'}</span>}
         </header>

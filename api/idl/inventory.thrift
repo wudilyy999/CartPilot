@@ -1,5 +1,5 @@
 // inventory 服务：库存预占/确认/释放（docs/platform/08 §2.3）。时间为 UTC 毫秒，ID 为 i64。
-namespace go inventory
+namespace java dev.cartpilot.contract.inventory
 
 // act_sku_id 非 0 表示秒杀单：从该活动的秒杀库存池预占（数据库闸门 reserved + sold <= total），不动普通可售。
 struct ReserveItem { 1: required i64 sku_id; 2: required i32 quantity; 3: optional i64 act_sku_id }

@@ -1,1 +1,0 @@
-DROP TABLE agent_proposal,agent_tool_call,agent_run_event,agent_run_outbox,agent_run,agent_message,agent_conversation,agent_owner_guard;

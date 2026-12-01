@@ -1,7 +1,7 @@
 // aftersale 服务：售后单状态机与退款 Saga（docs/platform/04 §10、05 §6、08 §5、09 §10）。ID i64，金额分，时间 UTC 毫秒。
 // 买家与商家的操作都带主体：buyer_id / shop_id 与售后单不符一律返回 NOT_FOUND，不能只凭单号操作。
 include "shopstats.thrift"
-namespace go aftersale
+namespace java dev.cartpilot.contract.aftersale
 
 // 申请时的订单行快照：售后列表与详情据此展示，不随订单删除而丢失。
 struct LineSnapshot {

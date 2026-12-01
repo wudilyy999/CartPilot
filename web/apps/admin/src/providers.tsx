@@ -1,4 +1,4 @@
-import { useTheme, consoleComponents, consoleToken, type ThemePreference } from '@voyacart/ui'
+import { useTheme, consoleComponents, consoleToken, type ThemePreference } from '@cartpilot/ui'
 import { App, ConfigProvider, theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import dayjs from 'dayjs'

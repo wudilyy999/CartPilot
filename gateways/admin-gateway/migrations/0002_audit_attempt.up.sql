@@ -1,3 +1,0 @@
-ALTER TABLE admin_audit_log
-  ADD COLUMN attempt BIGINT NOT NULL DEFAULT 1,
-  ADD COLUMN attempt_at DATETIME(3) NULL;

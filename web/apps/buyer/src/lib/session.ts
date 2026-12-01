@@ -1,5 +1,5 @@
-import { ApiError } from '@voyacart/api-client'
-import type { BuyerProfile } from '@voyacart/contracts'
+import { ApiError } from '@cartpilot/api-client'
+import type { BuyerProfile } from '@cartpilot/contracts'
 import { useSyncExternalStore } from 'react'
 
 export interface StoredSession {

@@ -1,7 +1,7 @@
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRoute, createRouter, RouterProvider } from '@tanstack/react-router'
 import { cleanup, render, screen, waitFor } from '@testing-library/react'
-import type { MerchantDashboard } from '@voyacart/contracts'
+import type { MerchantDashboard } from '@cartpilot/contracts'
 import { afterEach, expect, it, vi } from 'vitest'
 import { meQuery } from '../../lib/me'
 import { Route } from './index'

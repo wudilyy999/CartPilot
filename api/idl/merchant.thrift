@@ -1,5 +1,5 @@
 // merchant 服务：入驻申请、店铺、员工关联、经营类目与运费模板（docs/platform/05 §1-3、09 §2）。ID i64，金额分，时间 UTC 毫秒。
-namespace go merchant
+namespace java dev.cartpilot.contract.merchant
 
 struct ApplicationInput {
   1: required i64 applicant_staff_id    // 申请人运营账号 id

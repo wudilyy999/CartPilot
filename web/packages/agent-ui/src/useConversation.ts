@@ -1,5 +1,5 @@
-import { ApiError, newIdempotencyKey, type Client } from '@voyacart/api-client'
-import type { AgentEvent, AgentMessage, Conversation, PageContext, Proposal, RunStatus } from '@voyacart/contracts'
+import { ApiError, newIdempotencyKey, type Client } from '@cartpilot/api-client'
+import type { AgentEvent, AgentMessage, Conversation, PageContext, Proposal, RunStatus } from '@cartpilot/contracts'
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 interface ConversationDetail extends Conversation {

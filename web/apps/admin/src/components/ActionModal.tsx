@@ -1,5 +1,5 @@
-import { ApiError } from '@voyacart/api-client'
-import { UnknownOutcomeState } from '@voyacart/ui'
+import { ApiError } from '@cartpilot/api-client'
+import { UnknownOutcomeState } from '@cartpilot/ui'
 import { App, Button, Form, Input, Modal, type ButtonProps, type FormInstance } from 'antd'
 import { useState, type ReactNode } from 'react'
 import { Can } from '../lib/access'

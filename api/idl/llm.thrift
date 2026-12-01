@@ -1,4 +1,4 @@
-namespace go llm
+namespace java dev.cartpilot.contract.llm
 // 流式接口走同一服务 HTTP /stream；此接口供 Kitex 内部批处理与运营端查询调用。
 struct GenerateReq { 1: required string call_id; 2: required string run_id; 3: required string subject; 4: required string messages_json; 5: required string tools_json; 6: required i32 max_tokens; 7: required string scene }
 struct GenerateResp { 1: required string chunks_json; 2: required string usage_json }

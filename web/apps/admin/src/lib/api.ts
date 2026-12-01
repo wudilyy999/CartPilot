@@ -1,4 +1,4 @@
-import { createClient } from '@voyacart/api-client'
+import { createClient } from '@cartpilot/api-client'
 
 const TOKEN_KEY = 'vc.admin.token'
 

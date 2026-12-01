@@ -15,7 +15,7 @@ import type {
   PaymentStatus,
   PriceBreakdown,
   TrackingEvent,
-} from '@voyacart/contracts'
+} from '@cartpilot/contracts'
 import { Fail } from '../http'
 import { minPrice, product, products, shop, shopBrief, shops, sku, specLabel, type SkuRow } from './catalog'
 

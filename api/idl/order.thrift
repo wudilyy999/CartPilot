@@ -1,6 +1,6 @@
 // order 服务：交易单、店铺单、下单与状态迁移（docs/platform/04 §6-8、08 §2.4-2.6）。ID i64，金额分，时间 UTC 毫秒。
 include "shopstats.thrift"
-namespace go order
+namespace java dev.cartpilot.contract.order
 
 struct CreateTradeReq {
   1: required i64 buyer_id

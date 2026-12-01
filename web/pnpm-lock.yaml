@@ -184,16 +184,16 @@ importers:
       '@tanstack/react-router':
         specifier: 1.170.46
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@voyacart/agent-ui':
+      '@cartpilot/agent-ui':
         specifier: workspace:*
         version: link:../../packages/agent-ui
-      '@voyacart/api-client':
+      '@cartpilot/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@voyacart/contracts':
+      '@cartpilot/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@voyacart/ui':
+      '@cartpilot/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       antd:
@@ -272,16 +272,16 @@ importers:
       '@tanstack/react-router':
         specifier: 1.170.46
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@voyacart/agent-ui':
+      '@cartpilot/agent-ui':
         specifier: workspace:*
         version: link:../../packages/agent-ui
-      '@voyacart/api-client':
+      '@cartpilot/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@voyacart/contracts':
+      '@cartpilot/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@voyacart/ui':
+      '@cartpilot/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       clsx:
@@ -348,16 +348,16 @@ importers:
       '@tanstack/react-router':
         specifier: 1.170.46
         version: 1.170.46(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@voyacart/agent-ui':
+      '@cartpilot/agent-ui':
         specifier: workspace:*
         version: link:../../packages/agent-ui
-      '@voyacart/api-client':
+      '@cartpilot/api-client':
         specifier: workspace:*
         version: link:../../packages/api-client
-      '@voyacart/contracts':
+      '@cartpilot/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
-      '@voyacart/ui':
+      '@cartpilot/ui':
         specifier: workspace:*
         version: link:../../packages/ui
       antd:
@@ -421,7 +421,7 @@ importers:
       '@hono/node-server':
         specifier: 2.1.8
         version: 2.1.8(hono@4.13.18)
-      '@voyacart/contracts':
+      '@cartpilot/contracts':
         specifier: workspace:*
         version: link:../packages/contracts
       hono:
@@ -443,13 +443,13 @@ importers:
 
   packages/agent-ui:
     dependencies:
-      '@voyacart/api-client':
+      '@cartpilot/api-client':
         specifier: workspace:*
         version: link:../api-client
-      '@voyacart/contracts':
+      '@cartpilot/contracts':
         specifier: workspace:*
         version: link:../contracts
-      '@voyacart/ui':
+      '@cartpilot/ui':
         specifier: workspace:*
         version: link:../ui
       clsx:
@@ -471,7 +471,7 @@ importers:
 
   packages/api-client:
     dependencies:
-      '@voyacart/contracts':
+      '@cartpilot/contracts':
         specifier: workspace:*
         version: link:../contracts
     devDependencies:
@@ -490,7 +490,7 @@ importers:
 
   packages/ui:
     dependencies:
-      '@voyacart/contracts':
+      '@cartpilot/contracts':
         specifier: workspace:*
         version: link:../contracts
       clsx:

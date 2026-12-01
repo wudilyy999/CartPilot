@@ -1,7 +1,7 @@
 import { QueryClientProvider } from '@tanstack/react-query'
 import { createMemoryHistory, createRootRoute, createRouter, Outlet, RouterProvider } from '@tanstack/react-router'
 import { cleanup, render, screen, within } from '@testing-library/react'
-import type { Cart, CheckoutSession } from '@voyacart/contracts'
+import type { Cart, CheckoutSession } from '@cartpilot/contracts'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { queryClient } from './lib/api'
 import { Route as CartRoute } from './routes/cart'

@@ -1,4 +1,4 @@
-/* Voyacart 设计令牌：参照 Apple 官网的克制、留白与层次。三端共用色板，后台在此基础上提高密度。 */
+/* CartPilot 设计令牌：参照 Apple 官网的克制、留白与层次。三端共用色板，后台在此基础上提高密度。 */
 :root {
   color-scheme: light;
   --vc-font: "Inter Variable", -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;

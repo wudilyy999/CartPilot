@@ -1,4 +1,4 @@
-namespace go search
+namespace java dev.cartpilot.contract.search
 include "product.thrift"
 
 struct SuggestReq { 1: required string q }

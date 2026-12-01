@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import type { AdminRole, PermissionNode } from '@voyacart/contracts'
+import type { AdminRole, PermissionNode } from '@cartpilot/contracts'
 import { Form, Input, Tree } from 'antd'
 import { useState } from 'react'
 import { ActionButton } from '../../../components/ActionModal'

@@ -11,3 +11,8 @@ node_modules
 **/*.pyc
 eval/verification
 data/raw
+
+var
+target
+docs
+**/coverage

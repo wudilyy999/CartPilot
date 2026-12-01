@@ -1,16 +1,17 @@
 {
-  "name": "voyacart-web",
+  "name": "cartpilot-web",
   "private": true,
   "type": "module",
   "scripts": {
-    "mock": "pnpm --filter @voyacart/mock-server dev",
-    "dev:buyer": "pnpm --filter @voyacart/buyer dev",
-    "dev:merchant": "pnpm --filter @voyacart/merchant dev",
-    "dev:admin": "pnpm --filter @voyacart/admin dev",
-    "dev": "pnpm -r --parallel --filter './apps/*' --filter @voyacart/mock-server dev",
+    "mock": "pnpm --filter @cartpilot/mock-server dev",
+    "dev:buyer": "pnpm --filter @cartpilot/buyer dev",
+    "dev:merchant": "pnpm --filter @cartpilot/merchant dev",
+    "dev:admin": "pnpm --filter @cartpilot/admin dev",
+    "dev": "pnpm -r --parallel --filter './apps/*' dev",
     "typecheck": "pnpm -r typecheck",
     "build": "pnpm -r --filter './apps/*' build",
     "test": "pnpm -r --workspace-concurrency=1 run test --maxWorkers=2",
+    "e2e:java": "node e2e/java-platform.mjs",
     "e2e:compose": "node e2e/compose.mjs"
   },
   "packageManager": "pnpm@12.11.2",

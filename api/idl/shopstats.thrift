@@ -1,5 +1,5 @@
 // 商家经营页按北京时间自然日读取，时间范围为 UTC 毫秒左闭右开。
-namespace go shopstats
+namespace java dev.cartpilot.contract.shopstats
 struct Window { 1: required i64 shop_id; 2: required i64 from_ms; 3: required i64 until_ms }
 struct PaidDay { 1: required string date; 2: required i64 pay_cents; 3: required i64 orders }
 struct PaidDays { 1: required list<PaidDay> items }

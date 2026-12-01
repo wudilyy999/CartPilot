@@ -1,4 +1,4 @@
-import type { AgentEvent, ApiErrorBody } from '@voyacart/contracts'
+import type { AgentEvent, ApiErrorBody } from '@cartpilot/contracts'
 
 export class ApiError extends Error {
   readonly status: number

@@ -1,6 +1,6 @@
 import { QueryClient } from '@tanstack/react-query'
-import { ApiError, createClient, newIdempotencyKey, type Client, type RequestOptions } from '@voyacart/api-client'
-import type { AgentEvent } from '@voyacart/contracts'
+import { ApiError, createClient, newIdempotencyKey, type Client, type RequestOptions } from '@cartpilot/api-client'
+import type { AgentEvent } from '@cartpilot/contracts'
 import { requireSessionSupport, session } from './session'
 
 const base = '/api/buyer/v1'

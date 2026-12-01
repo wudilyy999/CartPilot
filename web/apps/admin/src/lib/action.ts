@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ApiError, newIdempotencyKey } from '@voyacart/api-client'
+import { ApiError, newIdempotencyKey } from '@cartpilot/api-client'
 import { useState } from 'react'
 
 /**

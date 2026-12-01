@@ -1,5 +1,5 @@
 import type { UseQueryResult } from '@tanstack/react-query'
-import { ErrorState, Note } from '@voyacart/ui'
+import { ErrorState, Note } from '@cartpilot/ui'
 import type { ReactNode } from 'react'
 
 /**

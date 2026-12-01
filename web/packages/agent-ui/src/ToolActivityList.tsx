@@ -1,4 +1,4 @@
-import type { ToolActivity } from '@voyacart/contracts'
+import type { ToolActivity } from '@cartpilot/contracts'
 import { clsx } from 'clsx'
 import { Check, ChevronRight, LoaderCircle, X } from 'lucide-react'
 import { useState } from 'react'

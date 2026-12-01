@@ -1,4 +1,4 @@
-import type { PageContext, ProductCard } from '@voyacart/contracts'
+import type { PageContext, ProductCard } from '@cartpilot/contracts'
 import { create } from 'zustand'
 import { persist } from 'zustand/middleware'
 

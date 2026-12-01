@@ -1,7 +1,7 @@
 // product 服务：类目、店铺、商品、搜索与评价（docs/platform/04 §2-3）。时间为 UTC 毫秒，ID 为 i64，网关转字符串。
 include "inventory.thrift"
 include "shopstats.thrift"
-namespace go product
+namespace java dev.cartpilot.contract.product
 
 struct Category {
   1: required i64 id

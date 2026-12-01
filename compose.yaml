@@ -1,0 +1,28 @@
+name: cartpilot
+services:
+  api:
+    build: .
+    ports: ["127.0.0.1:18100:18100"]
+    volumes: ["cartpilot-data:/app/var"]
+    environment:
+      CARTPILOT_DEV_SMS: ${CARTPILOT_DEV_SMS:-false}
+      CARTPILOT_MERCHANT_PASSWORD: ${CARTPILOT_MERCHANT_PASSWORD:-}
+      CARTPILOT_ADMIN_PASSWORD: ${CARTPILOT_ADMIN_PASSWORD:-}
+      CARTPILOT_ADMIN_TOTP_SECRET: ${CARTPILOT_ADMIN_TOTP_SECRET:-}
+      MODEL_NAME: ${MODEL_NAME:-}
+      MODEL_BASE_URL: ${MODEL_BASE_URL:-https://api.openai.com/v1}
+      MODEL_API_KEY: ${MODEL_API_KEY:-}
+  buyer:
+    build: {context: ., dockerfile: deploy/web/Dockerfile, args: {SIDE: buyer}}
+    ports: ["127.0.0.1:18080:80"]
+    depends_on: [api]
+  merchant:
+    build: {context: ., dockerfile: deploy/web/Dockerfile, args: {SIDE: merchant}}
+    ports: ["127.0.0.1:18081:80"]
+    depends_on: [api]
+  admin:
+    build: {context: ., dockerfile: deploy/web/Dockerfile, args: {SIDE: admin}}
+    ports: ["127.0.0.1:18082:80"]
+    depends_on: [api]
+volumes:
+  cartpilot-data:

@@ -1,4 +1,4 @@
-import { formatCents } from '@voyacart/api-client'
+import { formatCents } from '@cartpilot/api-client'
 import { Modal, Radio } from 'antd'
 import { useState } from 'react'
 import type { WriteStatus } from '../lib/write'

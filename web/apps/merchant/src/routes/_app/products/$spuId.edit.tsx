@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { Skeleton } from '@voyacart/ui'
+import { Skeleton } from '@cartpilot/ui'
 import { ProductEditor, type ProductEdit } from '../../../components/ProductEditor'
 import { QueryBlock } from '../../../components/state'
 import { api } from '../../../lib/api'

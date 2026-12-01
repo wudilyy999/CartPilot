@@ -1,4 +1,4 @@
-import { consoleComponents, consoleToken, useTheme, type ThemePreference } from '@voyacart/ui'
+import { consoleComponents, consoleToken, useTheme, type ThemePreference } from '@cartpilot/ui'
 import { App, ConfigProvider, theme } from 'antd'
 import zhCN from 'antd/locale/zh_CN'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'

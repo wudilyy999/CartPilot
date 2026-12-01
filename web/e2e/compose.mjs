@@ -26,7 +26,7 @@ async function check(side, port, callback) {
       return response.json()
     }
     await callback(page, api)
-    console.log(side + ' 浏览器页面、操作和同源 Go API 核对通过')
+    console.log(side + ' 浏览器页面、操作和同源平台 API 核对通过')
   } catch (error) {
     console.error(side + ' 浏览器验收失败', error.message)
     failures.push(side + ' ' + error.message)
@@ -38,7 +38,7 @@ async function check(side, port, callback) {
 try {
   await check('buyer', 18080, async (page, api) => {
     const id = env.VC_E2E_SPU
-    assert.match(id || '', /^\d+$/)
+    assert.match(id || '', /^[A-Za-z0-9_-]+$/)
     const detail = await api('/products/' + id, () => page.goto('/p/' + id))
     await page.getByRole('heading', { name: detail.title, exact: true }).waitFor()
     await api('/cart', () => page.goto('/cart'))

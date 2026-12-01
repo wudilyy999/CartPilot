@@ -1,103 +1,48 @@
-# Voyacart · 多商家电商平台
+# CartPilot · 电商平台与购物助手
 
-一个以 Go 微服务为核心的电商工程项目，覆盖买家选购、订单支付、商家发货与售后、平台审核及结算。购物和经营助手复用同一套业务数据、权限和确认流程。
+CartPilot 派生自 [Zesadv7/voyacart-agent](https://github.com/Zesadv7/voyacart-agent)，基线提交为 `8fea70cfde094c29b122e52ae2bcb98c5b98cd71`。买家、商家和运营前端沿用 React，后端使用 Java 21、Spring Boot 和 JDBC，默认使用本地 H2，另提供 MySQL 配置。购物与经营助手通过 AgentScope Java 1.0.12 调用模型。许可证及素材来源见 [来源说明](SOURCE_PROVENANCE.md)。
 
-**Go · Hertz · Kitex · MySQL · Redis · RocketMQ · Elasticsearch · etcd · React · Docker Compose**
+## 本地运行
 
-```mermaid
-flowchart LR
-  Buyer[买家端] --> B[买家网关]
-  Shop[商家端] --> M[商家网关]
-  Ops[运营端] --> A[运营网关]
-  B & M & A --> S[Go 领域服务 · Kitex RPC]
-  S --> DB[(MySQL)]
-  S --> R[(Redis)]
-  S --> ES[(Elasticsearch)]
-  DB --> O[本地消息表 Outbox]
-  O --> MQ[RocketMQ]
-  MQ --> S
-  B & M --> Agent[购物与经营助手]
-  MQ --> Agent
-  Agent --> LLM[模型网关]
+在项目根目录使用 JDK 21，第一次构建需要联网。Windows PowerShell 下执行以下命令。
+
+```powershell
+.\mvnw.cmd verify
+$env:CARTPILOT_DEV_SMS = 'true'
+java -jar target/cartpilot-1.0.0.jar
 ```
 
-## 快速开始
+macOS 和 Linux 使用 `sh mvnw verify`。后端默认监听 `127.0.0.1:18100`，[健康检查](http://127.0.0.1:18100/health)返回服务状态。H2 数据文件存放在项目的 `var/` 目录。使用已有 MySQL 8 实例时，为 CartPilot 创建独立数据库，设置 `SPRING_PROFILES_ACTIVE=mysql`、`CARTPILOT_DB`（JDBC URL）、`CARTPILOT_DB_USER` 和 `CARTPILOT_DB_PASSWORD`。开发短信开启时，买家可在登录页使用返回的本地验证码。
 
-需要 Go 1.27、Docker Engine 或 Docker Desktop、Compose v2、Buildx 和 Make。首次构建需要联网下载依赖和镜像，建议给 Docker 分配 8 GB 以上内存并预留足够的磁盘空间。
+在另一个终端进入 `web/`，用 Node.js 24 及项目锁定的 pnpm 12.11.2 启动前端。
 
-在仓库根目录启动独立的演示环境。下列变量让其他本地项目可以保留自己的镜像和数据库。
-
-```bash
-export COMPOSE_PROJECT_NAME=voyacart-demo
-export VC_PLATFORM_IMAGE=voyacart-platform:demo-release
-export VC_BUYER_WEB_IMAGE=voyacart-web-buyer:demo-release
-export VC_MERCHANT_WEB_IMAGE=voyacart-web-merchant:demo-release
-export VC_ADMIN_WEB_IMAGE=voyacart-web-admin:demo-release
-make platform-up PLATFORM_BUILDER=voyacart-release-check PLATFORM_IMAGE_PRUNE=true
-```
-
-| 入口 | 用途 |
-| --- | --- |
-| [买家端](http://127.0.0.1:18080) | 商品、购物车、订单、售后、购物助手 |
-| [商家中心](http://127.0.0.1:18081) | 入驻、商品库存、订单、售后及经营助手 |
-| [运营平台](http://127.0.0.1:18082) | 审核、风控、结算及运营查询 |
-
-首次启动创建空业务库并执行 SQL 迁移。本地模拟支付和承运商供业务联调用。买家可使用开发短信注册，商家和运营账号按[首次使用说明](docs/首次启动与账号.md)登记。默认未配置大模型，调用会返回 `LLM_UNAVAILABLE`。接入真实支付渠道、承运商或模型服务后，需分别验收回调、物流轨迹和模型调用。
-
-## 现场演示
-
-启动完成后直接运行：
-
-```bash
-bash scripts/loadtest/go_burst/interview.sh voyacart-demo
-```
-
-脚本独立创建当轮合成买家、店铺和商品，自动走真实下单和库存服务，并查询 MySQL 判定业务不变量。
-
-- 同一买家以同一请求键并发提交 8 次，丢弃首个成功响应正文后重试，最终只有 1 笔交易。
-- 12 个独立业务号争抢 3 件库存，恰好 3 笔成功、9 笔库存不足；两次释放后的库存和流水保持一致。
-
-[演示完整步骤与 SQL](docs/面试演示/同键下单与热点库存.md)
-
-## 工程设计
-
-| 关注点 | 实现与文档 |
-| --- | --- |
-| 防重复交易、库存、券、付款、退款 | Redis 准入与请求状态、MySQL 唯一约束、事务、锁券/释放与补偿。[交易一致性](docs/platform/08-核心链路与一致性.md) |
-| 跨服务可靠交付 | 本地 Outbox、MQ 消费去重、延迟关单、退款 Saga、失败回查。[消息与异步任务](docs/platform/10-消息与异步任务.md) |
-| 秒杀和搜索 | Redis 原子库存操作、限量预约、Elasticsearch 变更索引。[数据模型](docs/platform/09-数据模型.md) |
-| 领域助手 | 商品对比、凑单、订单跟进、商家经营提示，写入提案经用户确认并再次校验。[智能体设计](docs/platform/07-智能体设计.md) |
-| 部署与观测 | Compose、独立构建缓存、OpenTelemetry、Prometheus、Kubernetes 配置。[部署与观测](docs/platform/11-部署与可观测性.md) · [K8s 清单](deploy/k8s/README.md) |
-
-## 性能证据
-
-历史验收在本地隔离 Compose、3,602 件合成商品的数据集上进行，保留了失败样本和不同准入配置的结果。
-
-| 1000 并发工作负载 | 实测 |
-| --- | --- |
-| 普通下单（默认准入配置，单轮） | 首次成单 19,008 笔 / 23,254 次试算；295.47 笔/秒；提交 P95 2,106 ms |
-| 秒杀提交 | 594 笔受理对应 594 笔实际订单；P95 54 ms |
-| 热点库存（600 件） | 成功预占 600 件，逐笔核对无超卖；P95 1,772 ms |
-| 助手物流提醒（1000 个符合条件的事件） | 1000 个不同消息，最后一个回调后 33.14 秒内从买家列表读齐 |
-
-[指标口径与公开验收摘要](docs/面试演示/验收与性能.md) · [简历及面试讲解](docs/面试演示/简历与讲解.md)
-
-## 开发
-
-```bash
-go test -short ./...
-go vet ./...
-cd web
-corepack enable
+```sh
 pnpm install --frozen-lockfile
-pnpm typecheck
-pnpm test
+pnpm dev
 ```
 
-买家提醒的浏览器测试还需要本机安装 Google Chrome。在上面的 `web` 目录完成依赖安装后，执行 `node --test ../scripts/loadtest/observe_buyer_notice.test.cjs`。
+| 角色 | 本地页面 | 登录方式 |
+| --- | --- | --- |
+| 买家 | [购物商城](http://127.0.0.1:5180) | 开发短信，或注册后使用密码 |
+| 商家 | [商家中心](http://127.0.0.1:5181) | 账号 `merchant`、环境变量 `CARTPILOT_MERCHANT_PASSWORD` 设置的密码和页面验证码 |
+| 运营 | [运营平台](http://127.0.0.1:5182) | 账号 `admin`、`CARTPILOT_ADMIN_PASSWORD` 设置的密码和验证器的六位动态口令。将相同的 Base32 密钥配置给验证器和 `CARTPILOT_ADMIN_TOTP_SECRET` |
 
-完整数据库回归命令为 `go test -race -p 2 ./...`，需要 Docker。项目内包含 [Go 工程 CI](.github/workflows/go-platform.yml)。
+这些变量在启动 Java 进程前设置。也可执行 `docker compose up --build` 启动 API 和三个静态站点，买家、商家、运营的映射端口分别为 18080、18081、18082。
 
-停止演示环境，在设置了上述环境变量的终端执行 `make platform-down`。数据库卷保留。项目专用构建器可用 `docker buildx prune --builder voyacart-release-check --max-used-space 6GB --reserved-space 1GB --all --force` 回收。
+## 配置 AgentScope
 
-[设计文档](docs/platform/README.md) · [源码来源](SOURCE_PROVENANCE.md) · [MIT 许可证](LICENSE) · [第三方数据许可](third_party/esci-data/README.md)
+模型服务需支持 OpenAI 兼容的 Chat Completions 和工具调用。启动后端前设置 `MODEL_BASE_URL`（例如 `https://api.openai.com/v1`）、`MODEL_NAME` 和 `MODEL_API_KEY`。未配置模型时，助手状态接口返回 `available: false`，商城可以独立运行。
+
+`Assistants.java` 按登录身份注册工具，买家可以查商品、购物车和自己的订单，商家可以对本店售价和库存提出调整。助手也可预览领券、结算、售后和商品提醒。模型生成的写入提案保存在数据库中，用户确认时服务端重新检查归属、版本、有效期和库存。对话与运行事件支持按会话读取，SSE 接口支持按 `Last-Event-ID` 续读。
+
+## 本地复核
+
+| 场景 | 复核方式 | 本次结果 |
+| --- | --- | --- |
+| Java 打包与 H2 | 在根目录运行 `./mvnw.cmd verify` | 20 个测试通过，含 SDK、购物和经营流程、路由对照与查询成本 |
+| MySQL 8.4.6 | Windows 执行 `./scripts/verify/mysql.ps1 -MySqlHome '本机已解压的 MySQL 目录'` | 脚本启动独立回环实例、新建测试库、执行 HTTP 业务回归并关闭实例。覆盖员工、文案补全、优惠券、结算和余额核对的 16 个业务用例通过 |
+| 三端生产构建联调 | 构建前端及 Java 包后，在 `web/` 执行 `pnpm e2e:java` | Edge 登录三个角色，打开商品详情、商家库存、运营看板，并用独立浏览器会话完成员工邀请和激活 |
+
+当前 Java 进程统一处理入驻及资质审核、商品草稿与运营审核、上下架、购物结算、库存预占、履约、退货、优惠券和本地资金模拟。运营强制下架会同步影响买家详情和下单复核。商家在编辑器中逐字段采纳 AgentScope 文案建议，保存和送审仍由商家发起。
+
+工程取舍、失败记录与复现实验见[数据库与恢复验收](docs/改动记录/2026-12-02/数据库与恢复验收.md)、[目录与库存查询](docs/改动记录/2026-12-02/目录与库存查询.md)和[商品审核与智能补全](docs/改动记录/2026-12-02/商品审核与智能补全.md)。上游独立微服务架构与历史指标保存在 `docs/`，本地实现的行为覆盖持续以网关对照和业务验收核实。

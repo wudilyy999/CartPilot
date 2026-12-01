@@ -1,5 +1,5 @@
 // cart 服务：购物车行、勾选与角标（docs/platform/04 §5、09 §6）。ID i64，金额分。
-namespace go cart
+namespace java dev.cartpilot.contract.cart
 
 struct CartItemInput {
   1: required i64 sku_id

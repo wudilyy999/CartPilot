@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
-import { ApiError } from '@voyacart/api-client'
-import type { PaymentResult } from '@voyacart/contracts'
-import { Button } from '@voyacart/ui'
+import { ApiError } from '@cartpilot/api-client'
+import type { PaymentResult } from '@cartpilot/contracts'
+import { Button } from '@cartpilot/ui'
 import { client, queryClient } from '../lib/api'
 import { ActionError } from './Page'
 

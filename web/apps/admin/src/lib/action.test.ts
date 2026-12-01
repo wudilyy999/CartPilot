@@ -1,4 +1,4 @@
-import { ApiError } from '@voyacart/api-client'
+import { ApiError } from '@cartpilot/api-client'
 import { describe, expect, it } from 'vitest'
 import { IdempotencyKeys, retryWrite } from './action'
 

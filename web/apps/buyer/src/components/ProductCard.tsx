@@ -1,6 +1,6 @@
 import { Link, useRouterState } from '@tanstack/react-router'
-import type { ProductCard as Card } from '@voyacart/contracts'
-import { Price, ProductImage, Skeleton } from '@voyacart/ui'
+import type { ProductCard as Card } from '@cartpilot/contracts'
+import { Price, ProductImage, Skeleton } from '@cartpilot/ui'
 import { clsx } from 'clsx'
 import { Check, Plus } from 'lucide-react'
 import type { ReactNode } from 'react'

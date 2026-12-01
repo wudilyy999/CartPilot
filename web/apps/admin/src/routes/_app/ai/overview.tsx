@@ -1,8 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import { formatCents } from '@voyacart/api-client'
-import type { AiMetrics, FeatureSwitch, ModelRoute } from '@voyacart/contracts'
-import { Tag } from '@voyacart/ui'
+import { formatCents } from '@cartpilot/api-client'
+import type { AiMetrics, FeatureSwitch, ModelRoute } from '@cartpilot/contracts'
+import { Tag } from '@cartpilot/ui'
 import { Form, InputNumber, Segmented, Select, Table } from 'antd'
 import { useState } from 'react'
 import { ActionButton } from '../../../components/ActionModal'
@@ -36,8 +36,8 @@ function AiOverviewPage() {
               <div className="vc-kpis adm-kpis--6">
                 <div className="vc-kpi"><p className="vc-kpi__label">运行量</p><p className="vc-kpi__value">{count(m.runs)}</p><p className="vc-kpi__delta">自动提醒触发 {count(m.automation_triggers)}</p></div>
                 <div className="vc-kpi"><p className="vc-kpi__label">成功率</p><p className="vc-kpi__value">{percent(m.success_rate)}</p><p className="vc-kpi__delta">平均 {ms(m.avg_duration_ms)}</p></div>
-                <div className="vc-kpi"><p className="vc-kpi__label">模型成本</p><p className="vc-kpi__value">{formatCents(m.cost_cents, { compact: true })}</p><p className="vc-kpi__delta">{count(m.tokens)} Token{m.unmetered_calls ? ` · ${count(m.unmetered_calls)} 次用量待核对` : ''}</p></div>
-                <div className="vc-kpi"><p className="vc-kpi__label">降级次数</p><p className="vc-kpi__value">{count(m.degraded_count)}</p><p className="vc-kpi__delta">模型不可用或超出配额</p></div>
+                <div className="vc-kpi"><p className="vc-kpi__label">模型成本</p><p className="vc-kpi__value">{m.cost_cents == null ? '待计价' : formatCents(m.cost_cents, { compact: true })}</p><p className="vc-kpi__delta">{count(m.tokens)} Token{m.unmetered_calls ? ` · ${count(m.unmetered_calls)} 次用量待核对` : ''}</p></div>
+                <div className="vc-kpi"><p className="vc-kpi__label">异常结束</p><p className="vc-kpi__value">{count(m.degraded_count)}</p><p className="vc-kpi__delta">调用失败或达到迭代上限</p></div>
                 <div className="vc-kpi"><p className="vc-kpi__label">操作确认率</p><p className="vc-kpi__value">{percent(m.proposal_approval_rate)}</p><p className="vc-kpi__delta">共 {count(m.proposals_created)} 项待确认操作</p></div>
               </div>
               <div className="adm-grid adm-grid--main adm-grid--top">
@@ -50,7 +50,7 @@ function AiOverviewPage() {
                       xAxis: { type: 'category', data: m.daily.map((x) => x.date.slice(5)), axisLine: { lineStyle: { color: p.line } }, axisTick: { show: false } },
                       yAxis: [
                         { type: 'value', splitLine: { lineStyle: { color: p.line } } },
-                        { type: 'value', min: 0.8, max: 1, splitLine: { show: false }, axisLabel: { formatter: (v: number) => `${Math.round(v * 100)}%` } },
+                        { type: 'value', min: 0, max: 1, splitLine: { show: false }, axisLabel: { formatter: (v: number) => `${Math.round(v * 100)}%` } },
                       ],
                       series: [
                         { name: '运行量', type: 'bar', data: m.daily.map((x) => x.runs), barWidth: '40%', itemStyle: { color: p.muted, borderRadius: [4, 4, 0, 0] } },

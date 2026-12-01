@@ -21,7 +21,7 @@ import type {
   RateLimitRule,
   ReconciliationDay,
   RiskEvent,
-} from '@voyacart/contracts'
+} from '@cartpilot/contracts'
 import { Fail } from '../http'
 import { product } from './catalog'
 import { flashRegistrations, merchantAccounts, nextId, now, requestWithdrawal } from './trade'

@@ -1,4 +1,4 @@
-import type { AftersaleStatus, AftersaleType, MerchantProductStatus, OrderStatus } from '@voyacart/contracts'
+import type { AftersaleStatus, AftersaleType, MerchantProductStatus, OrderStatus } from '@cartpilot/contracts'
 
 type Tone = 'neutral' | 'accent' | 'success' | 'danger' | 'deal'
 

@@ -1,7 +1,7 @@
 import { useInfiniteQuery } from '@tanstack/react-query'
 import { createFileRoute, Link, useNavigate } from '@tanstack/react-router'
-import { formatTime } from '@voyacart/api-client'
-import { Button, EmptyState, ErrorState, Price, ProductImage, Skeleton } from '@voyacart/ui'
+import { formatTime } from '@cartpilot/api-client'
+import { Button, EmptyState, ErrorState, Price, ProductImage, Skeleton } from '@cartpilot/ui'
 import { clsx } from 'clsx'
 import { Package } from 'lucide-react'
 import { OrderActions } from '../components/OrderActions'
@@ -10,7 +10,7 @@ import { client } from '../lib/api'
 import { requireLogin } from '../lib/guard'
 import { ORDER_STATUS } from '../lib/labels'
 import type { OrderEntry } from '../lib/types'
-import type { CursorPage } from '@voyacart/contracts'
+import type { CursorPage } from '@cartpilot/contracts'
 
 const TABS = [
   { value: 'all', label: '全部' },

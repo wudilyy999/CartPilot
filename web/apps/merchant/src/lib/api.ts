@@ -1,4 +1,4 @@
-import { ApiError, createClient, newIdempotencyKey } from '@voyacart/api-client'
+import { ApiError, createClient, newIdempotencyKey } from '@cartpilot/api-client'
 
 const TOKEN = 'vc.merchant.token'
 export const BASE = '/api/merchant/v1'

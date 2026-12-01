@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import { formatCents } from '@voyacart/api-client'
+import { formatCents } from '@cartpilot/api-client'
 import { App, Button, Drawer, InputNumber, Table } from 'antd'
 import { useState } from 'react'
 import { api } from '../lib/api'

@@ -1,4 +1,4 @@
-import { ApiError, newIdempotencyKey } from '@voyacart/api-client'
+import { ApiError, newIdempotencyKey } from '@cartpilot/api-client'
 import { useRef, useState } from 'react'
 
 /**

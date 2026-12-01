@@ -1,6 +1,6 @@
 import { useNavigate } from '@tanstack/react-router'
-import type { OrderSummary } from '@voyacart/contracts'
-import { Button } from '@voyacart/ui'
+import type { OrderSummary } from '@cartpilot/contracts'
+import { Button } from '@cartpilot/ui'
 import { useState } from 'react'
 import { useAction } from '../lib/action'
 import { client, queryClient } from '../lib/api'

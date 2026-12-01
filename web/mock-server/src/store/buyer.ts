@@ -2,7 +2,7 @@
  * 买家端专属的内存状态与规则（docs/platform/04）：收藏、足迹、关注、到货提醒、登录与设备、
  * 结算会话修改、秒杀令牌与预约。只新增，不改变 trade.ts / catalog.ts 中已有函数的语义。
  */
-import type { Cents, CheckoutSession, FlashSession } from '@voyacart/contracts'
+import type { Cents, CheckoutSession, FlashSession } from '@cartpilot/contracts'
 import { Fail } from '../http'
 import { product, sku, specLabel } from './catalog'
 import {
@@ -112,7 +112,7 @@ export interface DeviceRow {
 }
 
 export const devices: DeviceRow[] = [
-  { id: 'sid-iphone', subject: BUYER_ID, device: 'iPhone 17 · Voyacart App', location: '上海', last_active_at: ago(3 * 3600_000), token: 'device-iphone' },
+  { id: 'sid-iphone', subject: BUYER_ID, device: 'iPhone 17 · CartPilot App', location: '上海', last_active_at: ago(3 * 3600_000), token: 'device-iphone' },
   { id: 'sid-ipad', subject: BUYER_ID, device: 'iPad · Safari', location: '杭州', last_active_at: ago(4 * 86400_000), token: 'device-ipad' },
 ]
 

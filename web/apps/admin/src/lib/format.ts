@@ -1,5 +1,5 @@
-import { formatCents } from '@voyacart/api-client'
-import type { OrderStatus, RunStatus } from '@voyacart/contracts'
+import { formatCents } from '@cartpilot/api-client'
+import type { OrderStatus, RunStatus } from '@cartpilot/contracts'
 
 export const percent = (rate: number, digits = 1) => `${(rate * 100).toFixed(digits)}%`
 export const count = (n: number) => n.toLocaleString('zh-CN')

@@ -1,6 +1,6 @@
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query'
 import { createFileRoute, Link } from '@tanstack/react-router'
-import { ErrorState, Price, ProductImage, Skeleton, useCountdown } from '@voyacart/ui'
+import { ErrorState, Price, ProductImage, Skeleton, useCountdown } from '@cartpilot/ui'
 import { clsx } from 'clsx'
 import { ArrowUp, ChevronRight, Coffee, Headphones, LayoutGrid, Luggage, PawPrint, Sofa, Sparkles, Tent, TicketPercent, Droplets, LampDesk, type LucideIcon } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'

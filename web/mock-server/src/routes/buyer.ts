@@ -16,7 +16,7 @@ import type {
   Review,
   Shop,
   UserCoupon,
-} from '@voyacart/contracts'
+} from '@cartpilot/contracts'
 import { issueToken, requireAuth } from '../auth'
 import { Fail, body, cursorPage } from '../http'
 import { agentState, proposals } from '../store/agent'

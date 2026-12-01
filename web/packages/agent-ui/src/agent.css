@@ -1,4 +1,4 @@
-/* 助手：侧栏、消息流、工具活动、改动预览卡。依赖 @voyacart/ui 的令牌。 */
+/* 助手：侧栏、消息流、工具活动、改动预览卡。依赖 @cartpilot/ui 的令牌。 */
 .vc-ag-spin { animation: vc-spin 1s linear infinite; }
 
 /* 侧栏 */
