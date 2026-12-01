@@ -40,7 +40,10 @@ try {
   const merchant=await request('merchant','/auth/sessions',{account:'merchant',password:'local-merchant',captcha_id:captcha.captcha_id,captcha_code})
   const ts=Buffer.alloc(8);ts.writeBigUInt64BE(BigInt(Math.floor(Date.now()/30000)));const mac=createHmac('sha1','12345678901234567890').update(ts).digest();const otp=String((mac.readUInt32BE(mac.at(-1)&15)&0x7fffffff)%1000000).padStart(6,'0')
   const admin=await request('admin','/auth/sessions',{username:'admin',password:'local-ops',totp:otp})
-  browser=await chromium.launch({channel:process.env.CARTPILOT_BROWSER || 'msedge',headless:true})
+  browser=await chromium.launch({
+    ...(process.env.CARTPILOT_BROWSER_EXECUTABLE ? {executablePath:process.env.CARTPILOT_BROWSER_EXECUTABLE} : {channel:process.env.CARTPILOT_BROWSER || 'msedge'}),
+    headless:true,
+  })
   const sides=[['buyer','vc.buyer.session.v2',JSON.stringify(buyer),'/p/P1001','/products/P1001','旅行三件套'],['merchant','vc.merchant.token',merchant.session.access_token,'/inventory','/inventory','库存'],['admin','vc.admin.token',admin.access_token,'/','/dashboard/realtime','今日 GMV']]
   const gatewayEnvironment = { VC_E2E_SPU: 'P1001', buyerPhone: `13953${runNumber}` }
   for (const [side,storedKey,storedValue,route,endpoint,label] of sides) {
@@ -57,7 +60,18 @@ try {
     gatewayEnvironment[`VC_E2E_${side.toUpperCase()}_STATE`] = { cookies: [], origins: [{ origin, localStorage: [{name:storedKey,value:storedValue}] }] }
     const context=await browser.newContext();try{
       await context.addInitScript(([key,value])=>localStorage.setItem(key,value),[storedKey,storedValue]);const page=await context.newPage();const errors=[];page.on('pageerror',e=>errors.push(e.message))
-      const observed=page.waitForResponse(r=>new URL(r.url()).pathname===`/api/${side}/v1${endpoint}`);await page.goto(`${origin}${route}`);assert.equal((await observed).status(),200)
+      const failedRequests = []
+      page.on('requestfailed', request => failedRequests.push(`${new URL(request.url()).pathname} ${request.failure()?.errorText}`))
+      try {
+        const [response] = await Promise.all([
+          page.waitForResponse(r=>new URL(r.url()).pathname===`/api/${side}/v1${endpoint}`),
+          page.goto(`${origin}${route}`, {waitUntil:'domcontentloaded'}),
+        ])
+        assert.equal(response.status(),200)
+      } catch (error) {
+        console.error(side, route, '加载失败', {errors, failedRequests})
+        throw error
+      }
       await page.getByText(label,{exact:false}).first().waitFor();assert.deepEqual(errors,[]);console.log(`${side}: Java login + ${route} + ${endpoint} OK`)
       if (side === 'merchant') {
         await page.goto(`${origin}/shop/settings?tab=staff`)
