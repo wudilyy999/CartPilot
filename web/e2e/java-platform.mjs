@@ -9,17 +9,21 @@ import { chromium } from 'playwright-core'
 import { verifyGateways } from './compose.mjs'
 import { verifyOrderJourney } from './order-journey.mjs'
 import { inspectPages } from './page-inventory.mjs'
+import { startPreferenceFixture, verifyPreferenceJourney } from './preference-journey.mjs'
 
 // 独立的内存库和合成账号。测试连接实际打包后的 Java 服务，以及三个生产构建。
 const root = fileURLToPath(new URL('../../', import.meta.url))
 const java = process.env.JAVA_HOME ? join(process.env.JAVA_HOME, 'bin', process.platform === 'win32' ? 'java.exe' : 'java') : 'java'
 const compose = process.argv.includes('--compose')
+const withAgent = process.argv.includes('--agent')
+if (withAgent && compose) throw Error('本地模型夹具需要独立启动 Java 进程')
+const fixture = withAgent ? await startPreferenceFixture() : undefined
 const ports = {buyer: 18080, merchant: 18081, admin: 18082}
 const runNumber = String(randomInt(1_000_000)).padStart(6, '0')
 const employeePhone = `13951${runNumber}`
 const sessionPhone = `13952${runNumber}`
 const probe = compose ? undefined : spawn(java, ['-jar', 'target/cartpilot-1.0.0.jar', '--server.port=0'], {
-  cwd: root, windowsHide: true, env: { ...process.env, CARTPILOT_DB: 'jdbc:h2:mem:browser;DATABASE_TO_LOWER=TRUE', CARTPILOT_DEV_SMS: 'true', CARTPILOT_MERCHANT_PASSWORD: 'local-merchant', CARTPILOT_ADMIN_PASSWORD: 'local-ops', CARTPILOT_ADMIN_TOTP_SECRET: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', MODEL_API_KEY: '', MODEL_NAME: '' }, stdio: ['ignore', 'pipe', 'inherit'],
+  cwd: root, windowsHide: true, env: { ...process.env, CARTPILOT_DB: 'jdbc:h2:mem:browser;DATABASE_TO_LOWER=TRUE', CARTPILOT_DEV_SMS: 'true', CARTPILOT_MERCHANT_PASSWORD: 'local-merchant', CARTPILOT_ADMIN_PASSWORD: 'local-ops', CARTPILOT_ADMIN_TOTP_SECRET: 'GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', MODEL_BASE_URL: fixture?.url ?? '', MODEL_API_KEY: fixture ? 'local-test' : '', MODEL_NAME: fixture ? 'browser-fixture' : '' }, stdio: ['ignore', 'pipe', 'inherit'],
 })
 let timer, browser
 const servers = []
@@ -111,7 +115,8 @@ try {
       }
     }finally{await context.close()}
   }
+  if (fixture) await verifyPreferenceJourney(browser, gatewayEnvironment, fixture)
   await verifyGateways({ env: gatewayEnvironment, browser })
   await verifyOrderJourney(browser, gatewayEnvironment)
   if (process.argv.includes('--pages')) await inspectPages(browser, gatewayEnvironment)
-} finally {clearTimeout(timer);if(browser)await browser.close();for(const server of servers)await server.close();if(probe && probe.exitCode===null){const ended=once(probe,'exit');probe.kill();await ended}}
+} finally {clearTimeout(timer);if(browser)await browser.close();for(const server of servers)await server.close();if(probe && probe.exitCode===null){const ended=once(probe,'exit');probe.kill();await ended}if(fixture)await fixture.close()}

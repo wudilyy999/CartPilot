@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
 import { relativeTime } from '@cartpilot/api-client'
-import { AssistantThread, ProposalCard } from '@cartpilot/agent-ui'
+import { SavedPreferences, AssistantThread, ProposalCard } from '@cartpilot/agent-ui'
 import type { AgentMessage, Conversation, CursorPage } from '@cartpilot/contracts'
 import { EmptyState, ErrorState, Price, ProductImage, Skeleton } from '@cartpilot/ui'
 import { clsx } from 'clsx'
@@ -56,6 +56,7 @@ export function AssistantPage({ conversationId }: { conversationId?: string }) {
             ))}
           </ul>
         )}
+        <SavedPreferences client={client} />
       </aside>
 
       <section className="b-assistant__chat" aria-label="对话">

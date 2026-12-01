@@ -253,3 +253,8 @@
 .vc-ag-list__figure span { font-size: 12px; color: var(--vc-text-tertiary); }
 .vc-ag-list__row.is-warn .vc-ag-list__figure strong { color: var(--vc-warning); }
 .vc-ag-list__blocked { color: var(--vc-warning); }
+
+.vc-ag-preferences { margin-block: 12px; font-size: 13px; overflow-wrap: anywhere; }
+.vc-ag-preferences summary, .vc-ag-preferences button { cursor: pointer; }
+.vc-ag-preferences p { margin-block: 8px; }
+.vc-ag-preferences button { color: var(--vc-text); text-decoration: underline; margin-inline-end: 10px; }

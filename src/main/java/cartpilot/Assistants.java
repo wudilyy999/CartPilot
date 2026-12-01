@@ -489,9 +489,12 @@ public class Assistants {
   StreamingResponseBody events(
       @RequestAttribute String owner,
       @PathVariable String id,
-      @RequestHeader(value = "Last-Event-ID", defaultValue = "0") int last) {
+      @RequestHeader(value = "Last-Event-ID", defaultValue = "0") int last,
+      jakarta.servlet.http.HttpServletResponse response) {
     db.one("run", owner, id);
     if (last < 0) throw Fault.bad("Last-Event-ID");
+    response.setContentType("text/event-stream;charset=UTF-8");
+    response.setHeader("Cache-Control", "no-cache");
     return out -> {
       int sent = last;
       while (true) {

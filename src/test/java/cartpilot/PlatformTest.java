@@ -231,6 +231,9 @@ class PlatformTest {
     h.setBearerAuth(t);
     var events =
         http.exchange("/api/buyer/v1" + route, HttpMethod.GET, new HttpEntity<>(h), String.class);
+    assertTrue(
+        org.springframework.http.MediaType.TEXT_EVENT_STREAM.isCompatibleWith(
+            events.getHeaders().getContentType()));
     assertTrue(events.getBody().contains("proposal.created"), events::getBody);
     assertTrue(events.getBody().contains("tool.started"), events::getBody);
     assertTrue(events.getBody().contains("tool.finished"), events::getBody);

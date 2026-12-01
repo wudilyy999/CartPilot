@@ -1,6 +1,6 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { AssistantThread } from '@cartpilot/agent-ui'
+import { SavedPreferences, AssistantThread } from '@cartpilot/agent-ui'
 import { relativeTime, formatTime } from '@cartpilot/api-client'
 import type { AgentStatus, Automation } from '@cartpilot/contracts'
 import { App, Button, Drawer, Form, InputNumber, Modal, Radio, Switch, Timeline } from 'antd'
@@ -62,6 +62,7 @@ function AssistantPage() {
             )
           }
         </QueryBlock>
+        <SavedPreferences client={client} />
       </aside>
       <section className="m-ag-main">
         {status.data && !status.data.available ? (
