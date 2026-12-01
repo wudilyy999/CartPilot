@@ -83,7 +83,16 @@ try {
           await dialog.waitFor({state:'hidden'})
           assert.equal(await login.getByPlaceholder('账号或手机号').inputValue(), employeePhone)
           assert.ok(Number(await login.getByPlaceholder('右侧验证码').getAttribute('maxlength')) >= 6)
-          console.log('merchant: employee invitation and first-time password activation through separate browser sessions OK')
+          await login.getByLabel('密码',{exact:true}).fill('LocalTeamBrowser123')
+          const image = await login.getByRole('img',{name:'验证码',exact:true}).getAttribute('src')
+          const digits = Buffer.from(image.split(',')[1],'base64').toString().match(/>(\d{6})</)[1]
+          await login.getByPlaceholder('右侧验证码').fill(digits)
+          const shopSession = login.waitForResponse(r=>new URL(r.url()).pathname.endsWith('/auth/sessions/shop') && r.request().method()==='POST')
+          await login.getByRole('button',{name:/^登\s*录$/}).click()
+          assert.equal((await shopSession).status(),200)
+          await login.waitForURL(url=>url.pathname!=='/login')
+          await login.getByText('实时提醒已连接',{exact:true}).waitFor()
+          console.log('merchant: invitation, employee activation, sign-in and scoped shop session through the UI OK')
         } finally { await employee.close() }
       }
     }finally{await context.close()}
