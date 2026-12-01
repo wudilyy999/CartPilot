@@ -2115,6 +2115,56 @@ class PlatformTest {
     return String.format(Locale.ROOT, "%06d", digits % 1000000);
   }
 
+  @Autowired AdminOrders adminOrders;
+
+  @Test
+  void pagedIndexMatchesSourceAtSubmillisecondDateBoundaries() {
+    String buyer = "precision-buyer", shop = "precision-shop";
+    Instant base = Instant.parse("2025-03-07T11:22:33.700Z");
+    for (var pair : Map.of("z-first", 1, "a-second", 2, "b-third", 3).entrySet()) {
+      String no = pair.getKey();
+      db.put(
+          "order",
+          buyer,
+          no,
+          d(
+              "order_no",
+              no,
+              "shop",
+              d("id", shop, "name", shop),
+              "created_at",
+              base.plusNanos(pair.getValue()).toString(),
+              "status",
+              "paid",
+              "pay_cents",
+              103));
+      String event =
+          db.sql.queryForObject(
+              "select event_id from order_outbox where order_no=? and delivery_state='pending'",
+              String.class,
+              no);
+      assertTrue(orderProjection.deliver(event));
+    }
+    var sameMoment = adminOrders.indexed(1, 1, "", shop, "", base.plusNanos(2), base.plusNanos(2));
+    assertEquals(1, sameMoment.n("total"));
+    assertEquals("a-second", sameMoment.rows("items").getFirst().s("order_no"));
+    var all = adminOrders.indexed(1, 3, "", shop, "", base, base.plusMillis(1));
+    assertEquals(
+        List.of("b-third", "a-second", "z-first"),
+        all.rows("items").stream().map(row -> row.s("order_no")).toList());
+    assertEquals(
+        "a-second",
+        adminOrders
+            .indexed(2, 1, "", shop, "", base, base.plusMillis(1))
+            .rows("items")
+            .getFirst()
+            .s("order_no"));
+    db.sql.update("update order_search set created_subms=null where shop_id=?", shop);
+    OrderProjection.restoreTimestampPrecision(db);
+    assertEquals(
+        sameMoment, adminOrders.indexed(1, 1, "", shop, "", base.plusNanos(2), base.plusNanos(2)));
+  }
+
   @Autowired OrderProjection orderProjection;
 
   @Test

@@ -21,6 +21,7 @@ public final class Endurance implements AutoCloseable {
   private Process service;
   private String base, token;
   private int starts, completed;
+  private final String mysqlUrl = System.getenv("CARTPILOT_ENDURANCE_MYSQL_URL");
   private long maximumMillis;
   private final String phone = "13900009001", password = "Demo-" + id();
   private final String product = "P1001", sku = "P1001-S2";
@@ -50,11 +51,23 @@ public final class Endurance implements AutoCloseable {
             "app.jar",
             "--server.port=0",
             "--server.address=127.0.0.1",
-            "--spring.profiles.active=endurance",
-
+            "--spring.profiles.active=" + (mysqlUrl == null ? "endurance" : "mysql"),
             "--CARTPILOT_DEV_SMS=true",
             "--cartpilot.model.key=",
             "--cartpilot.model.name=");
+    if (mysqlUrl != null) {
+      if (!mysqlUrl.matches(
+          "jdbc:mysql://127\\.0\\.0\\.1:[0-9]+/cartpilot_acceptance_[a-f0-9]{32}"))
+        throw new IllegalArgumentException("持续验收需要本机独立验收库");
+      var env = command.environment();
+      env.put("CARTPILOT_DB", mysqlUrl);
+      env.put("CARTPILOT_DB_USER", "cartpilot_test");
+      env.put(
+          "CARTPILOT_DB_PASSWORD",
+          Objects.requireNonNull(env.remove("CARTPILOT_ENDURANCE_MYSQL_PASSWORD")));
+    } else {
+      command.environment().remove("CARTPILOT_DB");
+    }
     command.directory(directory.toFile()).redirectErrorStream(true).redirectOutput(log.toFile());
     service = command.start();
     var port = Pattern.compile("Tomcat started on port (\\d+)");
@@ -210,6 +223,8 @@ public final class Endurance implements AutoCloseable {
             d(
                 "state",
                 state,
+                "database",
+                mysqlUrl == null ? "h2-file" : "mysql",
                 "started_at",
                 began.toString(),
                 "updated_at",

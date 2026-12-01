@@ -20,6 +20,7 @@ class OrderProjection {
 
   OrderProjection(Store db) {
     this.db = db;
+    restoreTimestampPrecision(db);
     db.write(
         () -> {
           var missing =
@@ -34,6 +35,43 @@ class OrderProjection {
           missing.forEach(row -> enqueue(db.sql, row.getKey(), row.getValue()));
           return null;
         });
+  }
+
+  static void restoreTimestampPrecision(Store db) {
+    boolean exists =
+        Boolean.TRUE.equals(
+            db.sql.query(
+                "select * from order_search where 1=0",
+                rs -> {
+                  var metadata = rs.getMetaData();
+                  for (int column = 1; column <= metadata.getColumnCount(); column++)
+                    if ("created_subms".equalsIgnoreCase(metadata.getColumnLabel(column)))
+                      return true;
+                  return false;
+                }));
+    if (!exists) db.sql.execute("alter table order_search add column created_subms int");
+    // 早期索引的摘要保存原始下单时间。分批恢复，重启后从剩余空值继续。
+    boolean more;
+    do {
+      more =
+          db.write(
+              () -> {
+                var batch =
+                    db.sql.query(
+                        "select order_no,summary_json from order_search where created_subms is null"
+                            + " order by order_no limit 256",
+                        (rs, n) ->
+                            new Object[] {
+                              Instant.parse(parse(rs.getString(2)).s("created_at")).getNano()
+                                  % 1_000_000,
+                              rs.getString(1)
+                            });
+                if (!batch.isEmpty())
+                  db.sql.batchUpdate(
+                      "update order_search set created_subms=? where order_no=?", batch);
+                return batch.size() == 256;
+              });
+    } while (more);
   }
 
   static String enqueue(JdbcTemplate sql, String buyer, String no) {
@@ -120,14 +158,18 @@ class OrderProjection {
             var review = db.find("review-delivery", "platform", id);
             if (review.isPresent()) order = ReviewProjection.apply(db, buyer, order, review.get());
             String summary = json(AdminOrders.row(order)), shop = order.obj("shop").s("id");
-            long created = Instant.parse(order.s("created_at")).toEpochMilli();
+            Instant timestamp = Instant.parse(order.s("created_at"));
+            long created = timestamp.toEpochMilli();
+            int remainder = timestamp.getNano() % 1_000_000;
             int changed =
                 db.sql.update(
-                    "update order_search set buyer_id=?,shop_id=?,created_ms=?,summary_json=? where"
+                    "update order_search set"
+                        + " buyer_id=?,shop_id=?,created_ms=?,created_subms=?,summary_json=? where"
                         + " order_no=?",
                     buyer,
                     shop,
                     created,
+                    remainder,
                     summary,
                     no);
             if (changed == 0
@@ -135,12 +177,14 @@ class OrderProjection {
                         "select count(*) from order_search where order_no=?", Integer.class, no)
                     == 0)
               db.sql.update(
-                  "insert into order_search(order_no,buyer_id,shop_id,created_ms,summary_json)"
-                      + " values(?,?,?,?,?)",
+                  "insert into"
+                      + " order_search(order_no,buyer_id,shop_id,created_ms,created_subms,summary_json)"
+                      + " values(?,?,?,?,?,?)",
                   no,
                   buyer,
                   shop,
                   created,
+                  remainder,
                   summary);
             db.sql.update(
                 "update order_outbox set delivery_state='done',attempts=attempts+1,finished_ms=?"

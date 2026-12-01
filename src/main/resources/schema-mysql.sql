@@ -19,7 +19,7 @@ create table if not exists order_outbox (
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_bin;
 create table if not exists order_search (
   order_no varchar(160) primary key, buyer_id varchar(120) not null, shop_id varchar(120) not null,
-  created_ms bigint not null, summary_json longtext not null,
+  created_ms bigint not null, created_subms int, summary_json longtext not null,
   index search_shop_time(shop_id,created_ms,order_no),
   index search_buyer_time(buyer_id,created_ms,order_no),
   index search_created(created_ms,order_no)

@@ -5,6 +5,8 @@ import static cartpilot.Doc.*;
 import java.time.Instant;
 import java.time.format.DateTimeParseException;
 import java.util.*;
+import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.*;
 
 @RestController
@@ -38,6 +40,7 @@ class AdminOrders {
         order.s("created_at"));
   }
 
+  @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
   @GetMapping("/orders")
   Doc orders(
       @RequestParam(defaultValue = "1") int page,
@@ -129,12 +132,14 @@ class AdminOrders {
     }
     try {
       if (!from.equals(Instant.MIN)) {
-        where.append(" and created_ms>=?");
+        where.append(" and (created_ms,created_subms)>=(?,?)");
         args.add(from.toEpochMilli());
+        args.add(from.getNano() % 1_000_000);
       }
       if (!to.equals(Instant.MAX)) {
-        where.append(" and created_ms<=?");
+        where.append(" and (created_ms,created_subms)<=(?,?)");
         args.add(to.toEpochMilli());
+        args.add(to.getNano() % 1_000_000);
       }
     } catch (ArithmeticException outOfRange) {
       throw Fault.bad("时间范围");
@@ -145,7 +150,9 @@ class AdminOrders {
     args.add((long) (page - 1) * size);
     var rows =
         db.sql.query(
-            "select summary_json" + where + " order by created_ms desc,order_no limit ? offset ?",
+            "select summary_json"
+                + where
+                + " order by created_ms desc,created_subms desc,order_no limit ? offset ?",
             (rs, n) -> parse(rs.getString(1)),
             args.toArray());
     return d("items", rows, "total", count, "page", page, "page_size", size);

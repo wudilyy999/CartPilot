@@ -12,7 +12,7 @@ create table if not exists order_outbox (
 );
 create table if not exists order_search (
   order_no varchar(160) primary key, buyer_id varchar(120) not null, shop_id varchar(120) not null,
-  created_ms bigint not null, summary_json clob not null
+  created_ms bigint not null, created_subms int, summary_json clob not null
 );
 create index if not exists outbox_due on order_outbox(delivery_state,due_ms);
 create index if not exists outbox_order on order_outbox(order_no,delivery_state);

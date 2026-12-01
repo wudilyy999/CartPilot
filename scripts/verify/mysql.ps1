@@ -1,4 +1,8 @@
-param([Parameter(Mandatory)][string]$MySqlHome)
+param(
+  [Parameter(Mandatory)][string]$MySqlHome,
+  [ValidateRange(0,1440)][int]$EnduranceMinutes = 0,
+  [ValidateRange(5,60)][int]$IntervalSeconds = 60
+)
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../..')).Path
 $base = (Resolve-Path -LiteralPath $MySqlHome).Path
@@ -20,6 +24,8 @@ $server = $null
 $priorUrl = $env:CARTPILOT_TEST_MYSQL_URL
 $priorPassword = $env:CARTPILOT_TEST_MYSQL_PASSWORD
 $priorClientPassword = $env:MYSQL_PWD
+$priorEnduranceUrl = $env:CARTPILOT_ENDURANCE_MYSQL_URL
+$priorEndurancePassword = $env:CARTPILOT_ENDURANCE_MYSQL_PASSWORD
 Push-Location -LiteralPath $root
 try {
   $common = @('--no-defaults', "--basedir=`"$base`"", "--datadir=`"$data`"", '--console')
@@ -47,10 +53,18 @@ try {
   if ($LASTEXITCODE -ne 0) { throw '测试用户无法连接专用库' }
   Remove-Item -LiteralPath $init
   $env:MYSQL_PWD = $null
-  $env:CARTPILOT_TEST_MYSQL_URL = "jdbc:mysql://127.0.0.1:$port/$schema"
-  $env:CARTPILOT_TEST_MYSQL_PASSWORD = $password
-  & .\mvnw.cmd -B -ntp '-Dtest=PlatformTest' test | Tee-Object "$dir/platform.log"
-  if ($LASTEXITCODE -ne 0) { throw "MySQL 业务验收失败，见 $dir/platform.log" }
+  $verificationUrl = "jdbc:mysql://127.0.0.1:$port/$schema"
+  if ($EnduranceMinutes -gt 0) {
+    $env:CARTPILOT_ENDURANCE_MYSQL_URL = $verificationUrl
+    $env:CARTPILOT_ENDURANCE_MYSQL_PASSWORD = $password
+    $env:CARTPILOT_TEST_MYSQL_URL = $null
+    & ./scripts/verify/endurance.ps1 -Minutes $EnduranceMinutes -IntervalSeconds $IntervalSeconds | Tee-Object "$dir/endurance.log"
+  } else {
+    $env:CARTPILOT_TEST_MYSQL_URL = $verificationUrl
+    $env:CARTPILOT_TEST_MYSQL_PASSWORD = $password
+    & .\mvnw.cmd -B -ntp '-Dtest=PlatformTest' test | Tee-Object "$dir/platform.log"
+    if ($LASTEXITCODE -ne 0) { throw "MySQL 业务验收失败，见 $dir/platform.log" }
+  }
 } finally {
   if (Test-Path -LiteralPath $init) { Remove-Item -LiteralPath $init }
   if ($server -and !$server.HasExited) {
@@ -59,6 +73,8 @@ try {
       & $client --no-defaults --protocol=TCP --host=127.0.0.1 "--port=$port" --connect-timeout=2 --user=root '--execute=SHUTDOWN' | Out-Null
     } finally { if (!$server.WaitForExit(10000)) { $server.Kill(); $server.WaitForExit() } }
   }
+  $env:CARTPILOT_ENDURANCE_MYSQL_URL = $priorEnduranceUrl
+  $env:CARTPILOT_ENDURANCE_MYSQL_PASSWORD = $priorEndurancePassword
   $env:MYSQL_PWD = $priorClientPassword
   $env:CARTPILOT_TEST_MYSQL_URL = $priorUrl
   $env:CARTPILOT_TEST_MYSQL_PASSWORD = $priorPassword
