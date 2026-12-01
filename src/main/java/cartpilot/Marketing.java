@@ -255,7 +255,7 @@ class Marketing {
     int subsidy = 0;
     var available = new ArrayList<Doc>();
     for (var coupon : wallet) {
-      int reduction = platformReduction(coupon, base);
+      int reduction = platformReduction(coupon, base, ss.size());
       if (reduction > 0) {
         available.add(
             d(
@@ -271,9 +271,9 @@ class Marketing {
       }
     }
     if (!selected.isBlank() && subsidy == 0) throw Fault.conflict("平台券已失效");
-    int remaining = subsidy, weight = base;
+    int remaining = subsidy, weight = base - ss.size();
     for (var group : ss) {
-      int eligible = group.n("subtotal_cents") - group.n("reduction"),
+      int eligible = group.n("subtotal_cents") - group.n("reduction") - 1,
           share = allocate(remaining, eligible, weight);
       group.put("platform_discount_cents", share);
       group.put(
@@ -340,16 +340,17 @@ class Marketing {
     return total == 0 ? 0 : (int) ((long) remaining * part / total);
   }
 
-  int platformReduction(Doc coupon, int base) {
+  int platformReduction(Doc coupon, int base, int shops) {
     var t = coupon.obj("template");
     if (!t.s("issuer").equals("platform")
         || !coupon.s("status").equals("unused")
         || !time(coupon.s("expires_at")).isAfter(Instant.now())
         || base < t.n("threshold_cents")) return 0;
-    if (t.s("kind").equals("full_reduction")) return Math.min(base, t.n("value"));
+    int capacity = Math.max(0, base - shops);
+    if (t.s("kind").equals("full_reduction")) return Math.min(capacity, t.n("value"));
     int off = (int) ((long) base * (1000 - t.n("rate_permille")) / 1000),
         cap = t.n("max_discount_cents");
-    return cap > 0 ? Math.min(off, cap) : off;
+    return Math.min(capacity, cap > 0 ? Math.min(off, cap) : off);
   }
 
   void lockPlatform(String owner, Doc checkout, String trade) {
@@ -358,7 +359,10 @@ class Marketing {
     var price = checkout.obj("price");
     var coupon = db.one("coupon", owner, id);
     int reduction =
-        platformReduction(coupon, price.n("items_cents") - price.n("shop_discount_cents"));
+        platformReduction(
+            coupon,
+            price.n("items_cents") - price.n("shop_discount_cents"),
+            checkout.rows("shops").size());
     if (reduction <= 0 || price.n("platform_discount_cents") != reduction)
       throw Fault.conflict("请重新选择平台券");
     db.put(

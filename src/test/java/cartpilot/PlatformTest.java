@@ -1869,6 +1869,86 @@ class PlatformTest {
   }
 
   @Test
+  void fullValuePlatformCouponLeavesOneCentPerShopAndLocksTheSameDiscount() {
+    String buyer = login("13900001836"), admin = auth.token("admin", "ops").s("access_token");
+    var selected = new LinkedHashMap<String, Doc>();
+    for (var p : catalog.assortment(true)) {
+      if (selected.containsKey(p.s("shop_id"))) continue;
+      for (var row : p.rows("skus")) {
+        var sku = catalog.sku(row.s("id"));
+        if (sku.n("stock") > 1 && sku.n("price_cents") > 1) {
+          selected.put(p.s("shop_id"), sku);
+          break;
+        }
+      }
+      if (selected.size() == 2) break;
+    }
+    assertEquals(2, selected.size());
+    int gross = selected.values().stream().mapToInt(s -> s.n("price_cents")).sum();
+    var template =
+        roleOk(
+            "admin",
+            "POST",
+            "/campaigns/coupons",
+            admin,
+            d(
+                "title",
+                "跨店足额抵扣",
+                "kind",
+                "full_reduction",
+                "value",
+                gross,
+                "threshold_cents",
+                gross,
+                "total",
+                4,
+                "per_user_limit",
+                1,
+                "valid_from",
+                Instant.now().minusSeconds(60).toString(),
+                "valid_to",
+                Instant.now().plusSeconds(600).toString()));
+    roleOk("admin", "POST", "/campaigns/coupons/" + template.s("id") + "/activate", admin, d());
+    var coupon = ok("POST", "/coupons/" + template.s("id") + "/claims", buyer, d());
+    ok("POST", "/me/addresses", buyer, d("receiver", "验收", "region", "北京", "detail", "测试地址"));
+    var session =
+        ok(
+            "POST",
+            "/checkout/sessions",
+            buyer,
+            d(
+                "source",
+                "buy_now",
+                "items",
+                selected.values().stream()
+                    .map(s -> d("sku_id", s.s("id"), "quantity", 1))
+                    .toList()));
+    var priced =
+        ok(
+            "PATCH",
+            "/checkout/sessions/" + session.s("id"),
+            buyer,
+            d("version", session.s("version"), "platform_coupon_id", coupon.s("id")));
+    assertEquals(gross - 2, priced.obj("price").n("platform_discount_cents"));
+    var order =
+        ok(
+            "POST",
+            "/orders",
+            buyer,
+            d("checkout_session_id", session.s("id"), "version", priced.s("version")));
+    for (var suborder : order.rows("orders")) {
+      var detail = ok("GET", "/orders/" + suborder.s("order_no"), buyer, null);
+      assertEquals(1, detail.rows("lines").getFirst().n("pay_cents"));
+    }
+    assertEquals(
+        gross - 2,
+        ok("GET", "/me/coupons?status=locked", buyer, null)
+            .rows("items")
+            .getFirst()
+            .n("discount_cents"));
+  }
+
+  @Test
   void platformCouponSplitsEveryCentAcrossShopsAndReversesFundingOnRefund() {
     String admin = auth.token("admin", "ops").s("access_token"), buyer = login("13900001015");
     var body =
