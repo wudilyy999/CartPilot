@@ -82,10 +82,12 @@ class Store {
             var p = prev.get();
             if (!p.s("route").equals(route) || !body.equals(p.obj("body")))
               throw Fault.conflict("请求键已用于其他操作");
+            AdminAudit.committed(this, true);
             return p.obj("result");
           }
           var result = work.get();
           put("receipt", owner, key, d("route", route, "body", body, "result", result));
+          AdminAudit.committed(this, false);
           return result;
         });
   }

@@ -31,14 +31,14 @@ function StaffPage() {
         description="运营账号由平台管理员创建，登录需密码加动态口令。调整角色或停用后，对方的登录状态立即失效。"
         actions={
           roleOptions && (
-            <ActionButton<StaffForm, { initial_password: string; username: string }>
+            <ActionButton<StaffForm, { initial_password?: string; totp_secret?: string; username: string }>
               perm="system:staff:edit"
               label="新建账号"
               buttonProps={{ type: 'primary' }}
               title="新建运营账号"
-              consequence="创建后系统生成初始密码，仅显示一次；对方首次登录需绑定动态口令。"
+              consequence="系统生成密码和验证器密钥，创建后显示一次。"
               successText="账号已创建"
-              onDone={(r) => Modal.info({ title: '初始密码', content: <p>账号 <span className="vc-mono">{r.username}</span> 的初始密码为 <span className="vc-mono">{r.initial_password}</span>，请通过安全渠道告知本人。此密码不会再次显示。</p> })}
+              onDone={(r) => Modal.info({ title: '运营账号已创建', content: r.initial_password ? <><p>账号 {r.username}</p><p>密码 <code>{r.initial_password}</code></p><p>验证器密钥 <code>{r.totp_secret}</code></p><p>请私下交给账号使用者。</p></> : <p>凭据已在首次创建时交付。</p> })}
               submit={(v, key) => api('/system/staff', { method: 'POST', body: v, idempotencyKey: key })}
             >
               <Form.Item name="name" label="姓名" rules={[{ required: true, whitespace: true, message: '请填写姓名' }]}><Input maxLength={20} /></Form.Item>

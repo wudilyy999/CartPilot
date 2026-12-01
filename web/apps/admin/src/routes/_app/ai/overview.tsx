@@ -14,7 +14,7 @@ import { count, ms, percent } from '../../../lib/format'
 
 export const Route = createFileRoute('/_app/ai/overview')({ component: AiOverviewPage })
 
-const SCENE: Record<ModelRoute['scene'], string> = { buyer_chat: '买家助手', merchant_chat: '商家助手', product_enrich: '商品智能补全', product_audit: '商品智能预审', embedding: '向量化', summary: '摘要' }
+const SCENE: Record<ModelRoute['scene'], string> = { buyer_chat: '买家助手', merchant_chat: '商家助手', product_enrich: '商品智能补全', product_audit: '商品智能预审', embedding: '向量化', summary: '摘要', evaluation: '合成用例评测' }
 const BREAKER: Record<ModelRoute['breaker'], { label: string; tone: 'success' | 'danger' | 'deal' }> = { closed: { label: '正常', tone: 'success' }, open: { label: '熔断中', tone: 'danger' }, half_open: { label: '半开试探', tone: 'deal' } }
 
 function AiOverviewPage() {

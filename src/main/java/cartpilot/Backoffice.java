@@ -122,31 +122,6 @@ class Backoffice {
                 false)));
   }
 
-  @GetMapping("/api/admin/v1/me")
-  Doc ops() {
-    return d(
-        "staff",
-        d("id", "ops", "name", "CartPilot", "title", "运营"),
-        "permissions",
-        List.of(
-            "dashboard:view",
-            "merchant:application:view",
-            "merchant:application:decide",
-            "merchant:view",
-            "merchant:freeze",
-            "product:view",
-            "product:audit",
-            "product:takedown",
-            "order:view",
-            "ai:run:view",
-            "marketing:view",
-            "flash:manage",
-            "finance:withdraw:view",
-            "finance:withdraw:approve",
-            "aftersale:view",
-            "aftersale:arbitrate"));
-  }
-
   private List<Doc> minuteSeries(List<Doc> orders) {
     Instant first =
         Instant.now().truncatedTo(java.time.temporal.ChronoUnit.MINUTES).minusSeconds(59 * 60);

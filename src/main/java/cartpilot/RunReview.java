@@ -14,10 +14,12 @@ class RunReview {
   private static final String PRIVATE = "原文仅对会话持有人可见";
   final Store db;
   final Backoffice office;
+  final Evaluations evaluations;
 
-  RunReview(Store db, Backoffice office) {
+  RunReview(Store db, Backoffice office, Evaluations evaluations) {
     this.db = db;
     this.office = office;
+    this.evaluations = evaluations;
   }
 
   Doc find(String id) {
@@ -169,9 +171,9 @@ class RunReview {
         "label_options",
         OPTIONS,
         "suites",
-        List.of(),
+        evaluations.suiteChoices(),
         "candidates",
-        List.of());
+        evaluations.candidates(id));
   }
 
   @PostMapping("/{id}/label")
@@ -186,14 +188,21 @@ class RunReview {
         || labels.size() > OPTIONS.size()
         || !OPTIONS.containsAll(labels)
         || new HashSet<>(labels).size() != labels.size()) throw Fault.bad("labels");
-    if (body.s("note").length() > 300 || !body.s("suite_id").isBlank()) throw Fault.bad("说明或评测集");
+    if (body.s("note").length() > 300) throw Fault.bad("说明或评测集");
     return db.once(
         owner,
         "run-label/" + id,
         key,
         body,
         () -> {
-          find(id);
+          var run = find(id);
+          if (!body.s("suite_id").isBlank())
+            evaluations.nominate(
+                run,
+                body.s("suite_id"),
+                String.join("、", labels.stream().map(String::valueOf).toList()),
+                body.s("note"),
+                owner);
           var review =
               d("id", id, "labels", labels, "note", body.s("note"), "author", owner, "at", now());
           db.put("run-review", "ops", id, review);

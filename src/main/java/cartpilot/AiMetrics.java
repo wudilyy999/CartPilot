@@ -65,44 +65,60 @@ class AiMetrics {
 
   @GetMapping("/model-metering")
   Doc metering(@RequestParam String from, @RequestParam String to) {
-    var window = Window.of(from, to);
+    return items(callGroups(Window.of(from, to)))
+        .with(
+            "scope",
+            "buyer_chat,merchant_chat,product_enrich,evaluation",
+            "currency_pricing",
+            "unconfigured");
+  }
+
+  List<Doc> callGroups(Window window) {
     var groups = new TreeMap<String, Doc>();
+    for (var call : office.all("model-call"))
+      groupCall(groups, window, call.s("scene"), call.s("started_at"), call);
+    // 旧版调用还没有路由账本，沿用 SDK 钩子中的用量。
     for (var run : office.all("run"))
-      for (var call : run.rows("model_calls")) {
-        if (!window.has(call.s("time"))) continue;
-        String date = day(Instant.parse(call.s("time"))),
-            model = call.s("model"),
-            scene = run.s("role") + "_chat";
-        var row =
-            groups.computeIfAbsent(
-                date + "/" + scene + "/" + model,
-                unused ->
-                    d(
-                        "date",
-                        date,
-                        "scene",
-                        scene,
-                        "model",
-                        model,
-                        "calls",
-                        0L,
-                        "input_tokens",
-                        0L,
-                        "output_tokens",
-                        0L,
-                        "outcome_unknown",
-                        0L,
-                        "cost_micros",
-                        null));
-        add(row, "calls", 1);
-        if (call.get("tokens_in") instanceof Number input
-            && call.get("tokens_out") instanceof Number output) {
-          add(row, "input_tokens", input.longValue());
-          add(row, "output_tokens", output.longValue());
-        } else add(row, "outcome_unknown", 1);
-      }
-    return items(groups.values())
-        .with("scope", "buyer_chat,merchant_chat", "currency_pricing", "unconfigured");
+      if (!run.containsKey("route"))
+        for (var call : run.rows("model_calls"))
+          groupCall(groups, window, run.s("role") + "_chat", call.s("time"), call);
+    return List.copyOf(groups.values());
+  }
+
+  private void groupCall(
+      Map<String, Doc> groups, Window window, String scene, String time, Doc call) {
+    if (!window.has(time)) return;
+    String date = day(Instant.parse(time)), model = call.s("model");
+    var group =
+        groups.computeIfAbsent(
+            date + "/" + scene + "/" + model,
+            unused ->
+                d(
+                    "date",
+                    date,
+                    "scene",
+                    scene,
+                    "model",
+                    model,
+                    "calls",
+                    0L,
+                    "input_tokens",
+                    0L,
+                    "output_tokens",
+                    0L,
+                    "outcome_unknown",
+                    0L,
+                    "failed",
+                    0L,
+                    "cost_micros",
+                    null));
+    add(group, "calls", 1);
+    if (call.get("tokens_in") instanceof Number input
+        && call.get("tokens_out") instanceof Number output) {
+      add(group, "input_tokens", input.longValue());
+      add(group, "output_tokens", output.longValue());
+    } else add(group, "outcome_unknown", 1);
+    if (call.s("outcome").equals("failed")) add(group, "failed", 1);
   }
 
   static void add(Doc row, String key, long value) {
@@ -119,15 +135,14 @@ class AiMetrics {
         date = date.plusDays(1)) days.put(date.toString(), new Day());
     var tools = new TreeMap<String, Tool>();
     long tokens = 0, unknown = 0, failedOrExhausted = 0;
+    for (var group : callGroups(window)) {
+      tokens +=
+          ((Number) group.get("input_tokens")).longValue()
+              + ((Number) group.get("output_tokens")).longValue();
+      unknown += ((Number) group.get("outcome_unknown")).longValue();
+    }
     for (var run : office.all("run")) {
       Instant started = Instant.ofEpochMilli(RunReview.stamp(run, "started"));
-      for (var call : run.rows("model_calls"))
-        if (window.has(call.s("time"))) {
-          if (call.get("tokens_in") instanceof Number input
-              && call.get("tokens_out") instanceof Number output)
-            tokens += input.longValue() + output.longValue();
-          else unknown++;
-        }
       if (!window.has(started)) continue;
       var day = days.get(day(started));
       day.runs++;

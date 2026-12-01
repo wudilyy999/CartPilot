@@ -1078,7 +1078,7 @@ export interface AiMetrics {
 }
 
 export interface ModelRoute {
-  scene: 'buyer_chat' | 'merchant_chat' | 'product_enrich' | 'product_audit' | 'embedding' | 'summary'
+  scene: 'buyer_chat' | 'merchant_chat' | 'product_enrich' | 'product_audit' | 'embedding' | 'summary' | 'evaluation'
   primary: string
   fallback?: string
   timeout_ms: number

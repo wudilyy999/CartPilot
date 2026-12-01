@@ -28,7 +28,8 @@ class PlatformTest {
   @Autowired Trade trade;
   @Autowired Catalog catalog;
   @Autowired Store db;
-  static final AtomicInteger modelCalls = new AtomicInteger();
+  static final AtomicInteger modelCalls = new AtomicInteger(),
+      failedProviderCalls = new AtomicInteger();
   static HttpServer provider;
 
   @DynamicPropertySource
@@ -55,6 +56,12 @@ class PlatformTest {
                   new String(
                       x.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
           modelCalls.incrementAndGet();
+          if (req.s("model").equals("unavailable-fixture")) {
+            failedProviderCalls.incrementAndGet();
+            x.sendResponseHeaders(503, -1);
+            x.close();
+            return;
+          }
           var result = req.rows("messages").stream().anyMatch(m -> m.s("role").equals("tool"));
           var m = d("role", "assistant", "content", result ? "已生成待确认的提案" : null);
           if (!result)
@@ -96,6 +103,14 @@ class PlatformTest {
                                     invalid ? "未提供的资料" : "棉布")))));
             result = true;
           }
+          if (req.rows("messages").stream()
+              .anyMatch(
+                  message ->
+                      message.s("role").equals("system")
+                          && message.s("content").contains("回答合成电商评测输入"))) {
+            m = d("role", "assistant", "content", "42");
+            result = true;
+          }
           var body =
               json(d(
                       "id",
@@ -127,6 +142,7 @@ class PlatformTest {
     r.add(
         "cartpilot.model.url", () -> "http://127.0.0.1:" + provider.getAddress().getPort() + "/v1");
     r.add("cartpilot.model.name", () -> "offline");
+    r.add("CARTPILOT_MODEL_CHOICES", () -> "unavailable-fixture");
     r.add("cartpilot.model.key", () -> "local-fixture");
   }
 
@@ -219,6 +235,43 @@ class PlatformTest {
             null);
     assertEquals(1, filtered.n("total"));
     assertEquals(List.of("事实依据"), filtered.rows("items").getFirst().get("labels"));
+    var suite =
+        roleOk("admin", "POST", "/ai/eval-suites", admin, d("name", "回归：金额", "role", "buyer"));
+    for (String expected : List.of("42", "41")) {
+      roleOk(
+          "admin",
+          "POST",
+          reviewPath + "/label",
+          admin,
+          d("labels", List.of("事实依据"), "suite_id", suite.s("id")));
+      var candidate = roleOk("admin", "GET", reviewPath, admin, null).rows("candidates").getFirst();
+      roleOk(
+          "admin",
+          "POST",
+          "/ai/eval-cases/" + candidate.s("id") + "/approve",
+          admin,
+          d("prompt", "合成算例：六件单价七分的商品共多少分？只给整数。", "expected", expected));
+    }
+    var eval =
+        roleOk(
+            "admin",
+            "POST",
+            "/ai/eval-runs",
+            admin,
+            d("suite_id", suite.s("id"), "model", "offline"));
+    long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
+    do {
+      eval = roleOk("admin", "GET", "/ai/eval-runs/" + eval.s("id"), admin, null);
+      if (eval.s("status").equals("finished")) break;
+      Thread.sleep(20);
+    } while (System.nanoTime() < until);
+    assertEquals("finished", eval.s("status"));
+    assertEquals(0.5, ((Number) eval.get("success_rate")).doubleValue());
+    assertEquals(2, eval.rows("model_calls").size());
+    assertEquals(3, eval.n("suite_version"));
+    assertEquals(
+        1,
+        eval.rows("cases").stream().filter(row -> Boolean.TRUE.equals(row.get("passed"))).count());
     h.set("Last-Event-ID", "3");
     var replay =
         http.exchange("/api/buyer/v1" + route, HttpMethod.GET, new HttpEntity<>(h), String.class);
@@ -735,6 +788,80 @@ class PlatformTest {
   }
 
   @Test
+  void modelGatewayFallsBackOpensCircuitAndRejectsOverBudgetBeforeDispatch() throws Exception {
+    String admin = auth.token("admin", "ops").s("access_token"),
+        merchant = auth.token("merchant", "s-voyage").s("access_token");
+    String path = "/ai/model-routes/product_enrich";
+    var normal =
+        d("primary", "offline", "fallback", "", "daily_quota_tokens", 1000000, "timeout_ms", 20000);
+    var body = d("title", "棉布测试商品", "category_id", "c-travel");
+    try {
+      roleOk(
+          "admin",
+          "PUT",
+          path,
+          admin,
+          normal.with("primary", "unavailable-fixture", "fallback", "offline"));
+      int failedBefore = failedProviderCalls.get();
+      for (int i = 0; i < 4; i++) {
+        var task = roleOk("merchant", "POST", "/agent/product-drafts", merchant, body);
+        var done = awaitDraft(merchant, task.s("task_id"));
+        assertEquals("succeeded", done.s("status"), done::toString);
+        assertEquals("offline", done.s("model_label"));
+      }
+      assertEquals(3, failedProviderCalls.get() - failedBefore);
+      var meter =
+          roleOk(
+                  "admin",
+                  "GET",
+                  "/ai/model-metering?from="
+                      + Instant.now().minusSeconds(120)
+                      + "&to="
+                      + Instant.now().plusSeconds(2),
+                  admin,
+                  null)
+              .rows("items");
+      var failedGroup =
+          meter.stream()
+              .filter(
+                  row ->
+                      row.s("scene").equals("product_enrich")
+                          && row.s("model").equals("unavailable-fixture"))
+              .findFirst()
+              .orElseThrow();
+      assertEquals(3, failedGroup.n("failed"));
+      assertEquals(3, failedGroup.n("outcome_unknown"));
+      assertTrue(
+          meter.stream()
+              .filter(
+                  row ->
+                      row.s("scene").equals("product_enrich") && row.s("model").equals("offline"))
+              .anyMatch(row -> row.n("input_tokens") >= 40));
+      var policies = roleOk("admin", "GET", "/ai/model-routes", admin, null).rows("items");
+      assertEquals(
+          "open",
+          policies.stream()
+              .filter(row -> row.s("scene").equals("product_enrich"))
+              .findFirst()
+              .orElseThrow()
+              .s("breaker"));
+      int calls = modelCalls.get();
+      roleOk("admin", "PUT", path, admin, normal.with("daily_quota_tokens", 1));
+      var task = roleOk("merchant", "POST", "/agent/product-drafts", merchant, body);
+      assertEquals("failed", awaitDraft(merchant, task.s("task_id")).s("status"));
+      assertEquals(calls, modelCalls.get());
+      assertTrue(db.list("model-hold", "platform").isEmpty());
+      assertEquals(
+          422,
+          roleRequest("admin", "PUT", path, admin, normal.with("primary", "not-configured"))
+              .getStatusCode()
+              .value());
+    } finally {
+      roleOk("admin", "PUT", path, admin, normal);
+    }
+  }
+
+  @Test
   void merchantDraftRequiresLiteralEvidenceAndExplicitAdoption() throws Exception {
     String merchant = auth.token("merchant", "s-voyage").s("access_token"),
         other = auth.token("merchant", "s-other").s("access_token");
@@ -1238,6 +1365,88 @@ class PlatformTest {
         admin,
         d("revision", current.s("revision"), "decision", "approve"));
     assertEquals("新门店名称B", ok("GET", "/shops/" + shop, null, null).s("name"));
+  }
+
+  @Test
+  void limitedAdminRequiresTotpAndLosesSessionsWhenGrantsChange() throws Exception {
+    String root = auth.token("admin", "ops").s("access_token");
+    var role =
+        roleOk(
+            "admin",
+            "POST",
+            "/system/roles",
+            root,
+            d("name", "只读订单", "permissions", List.of("order:view")));
+    var staff =
+        roleOk(
+            "admin",
+            "POST",
+            "/system/staff",
+            root,
+            d("name", "订单专员", "username", "order_reader", "role_ids", List.of(role.s("id"))));
+    var secret = staff.s("totp_secret");
+    var pass = staff.s("initial_password");
+    assertFalse(secret.isBlank());
+    assertFalse(pass.isBlank());
+    var authBody = d("username", "order_reader", "password", pass, "totp", fixtureOtp(secret));
+    String path = "/api/admin/v1/auth/sessions";
+    assertEquals(
+        401,
+        http.postForEntity(path, authBody.with("totp", "invalid"), Doc.class)
+            .getStatusCode()
+            .value());
+    var result = http.postForEntity(path, authBody, Doc.class);
+    assertEquals(200, result.getStatusCode().value());
+    String token = result.getBody().s("access_token");
+    assertEquals(401, http.postForEntity(path, authBody, Doc.class).getStatusCode().value());
+    assertEquals(
+        List.of("order:view"), roleOk("admin", "GET", "/me", token, null).get("permissions"));
+    assertEquals(200, roleRequest("admin", "GET", "/orders", token, null).getStatusCode().value());
+    assertEquals(
+        403, roleRequest("admin", "GET", "/system/staff", token, null).getStatusCode().value());
+    var audit = roleOk("admin", "GET", "/system/audit-logs?actor=" + staff.s("id"), root, null);
+    assertTrue(
+        audit.rows("items").stream()
+            .anyMatch(
+                row ->
+                    row.s("result").equals("failed")
+                        && row.s("permission").equals("system:staff:view")));
+    assertFalse(json(roleOk("admin", "GET", "/system/staff", root, null)).contains(pass));
+    String auditJson = json(roleOk("admin", "GET", "/system/audit-logs", root, null));
+    assertFalse(auditJson.contains(pass));
+    assertFalse(auditJson.contains(secret));
+    roleOk(
+        "admin",
+        "PUT",
+        "/system/roles/" + role.s("id"),
+        root,
+        d("name", "看板只读", "permissions", List.of("dashboard:view")));
+    assertEquals(401, roleRequest("admin", "GET", "/orders", token, null).getStatusCode().value());
+    assertEquals(
+        403,
+        roleRequest("admin", "POST", "/system/staff/ops/disable", root, d())
+            .getStatusCode()
+            .value());
+  }
+
+  static String fixtureOtp(String base32) throws Exception {
+    StringBuilder bits = new StringBuilder();
+    for (char c : base32.toCharArray())
+      bits.append(
+          String.format(
+                  "%5s", Integer.toBinaryString("ABCDEFGHIJKLMNOPQRSTUVWXYZ234567".indexOf(c)))
+              .replace(' ', '0'));
+    byte[] bytes = new byte[bits.length() / 8];
+    for (int i = 0; i < bytes.length; i++)
+      bytes[i] = (byte) Integer.parseInt(bits.substring(i * 8, i * 8 + 8), 2);
+    var mac = javax.crypto.Mac.getInstance("HmacSHA1");
+    mac.init(new javax.crypto.spec.SecretKeySpec(bytes, "HmacSHA1"));
+    var digest =
+        mac.doFinal(
+            java.nio.ByteBuffer.allocate(8).putLong(Instant.now().getEpochSecond() / 30).array());
+    int digits =
+        java.nio.ByteBuffer.wrap(digest, digest[digest.length - 1] & 15, 4).getInt() & 0x7fffffff;
+    return String.format(Locale.ROOT, "%06d", digits % 1000000);
   }
 
   @Test

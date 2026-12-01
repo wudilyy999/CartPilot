@@ -10,12 +10,14 @@ import reactor.core.publisher.Mono;
 final class RunEvents implements Hook {
   final Store db;
   final String owner, runId;
+  final io.agentscope.core.model.Model model;
   final ConcurrentHashMap<String, Long> startTimes = new ConcurrentHashMap<>();
 
-  RunEvents(Store db, String owner, String runId) {
+  RunEvents(Store db, String owner, String runId, io.agentscope.core.model.Model model) {
     this.db = db;
     this.owner = owner;
     this.runId = runId;
+    this.model = model;
   }
 
   public <T extends HookEvent> Mono<T> onEvent(T event) {
@@ -56,6 +58,7 @@ final class RunEvents implements Hook {
             if (r.s("status").equals("running") && !calls.isEmpty()) {
               var call = calls.getLast();
               call.put("status", "succeeded");
+              call.put("model", model.getModelName());
               if (usage != null) {
                 call.put("tokens_in", usage.getInputTokens());
                 call.put("tokens_out", usage.getOutputTokens());

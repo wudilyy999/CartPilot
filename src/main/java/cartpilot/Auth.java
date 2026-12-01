@@ -17,6 +17,7 @@ class Auth implements WebMvcConfigurer, HandlerInterceptor {
   final Store db;
   final Sessions sessions;
   final MerchantTeam team;
+  final AdminAccess adminAccess;
   final boolean demo;
   final String merchantPass, adminPass;
 
@@ -29,12 +30,14 @@ class Auth implements WebMvcConfigurer, HandlerInterceptor {
       Store db,
       Sessions sessions,
       MerchantTeam team,
+      AdminAccess adminAccess,
       @Value("${CARTPILOT_DEV_SMS:false}") boolean demo,
       @Value("${CARTPILOT_MERCHANT_PASSWORD:}") String merchant,
       @Value("${CARTPILOT_ADMIN_PASSWORD:}") String admin) {
     this.db = db;
     this.sessions = sessions;
     this.team = team;
+    this.adminAccess = adminAccess;
     this.demo = demo;
     this.merchantPass = merchant;
     this.adminPass = admin;
@@ -75,6 +78,16 @@ class Auth implements WebMvcConfigurer, HandlerInterceptor {
     if (Instant.parse(ses.s("expires")).isBefore(Instant.now())) throw denied();
     String owner = ses.s("owner");
     req.setAttribute("actor", owner);
+    if (side.equals("admin")) {
+      String scope = adminAccess.required(method, "/" + path);
+      req.setAttribute("permission", scope);
+      try {
+        adminAccess.enforce(owner, scope);
+      } catch (Fault refused) {
+        AdminAudit.record(db, req, "权限检查拒绝", false);
+        throw refused;
+      }
+    }
     if (side.equals("merchant")) {
       boolean accountPath =
           path.equals("me/staff")
@@ -113,6 +126,13 @@ class Auth implements WebMvcConfigurer, HandlerInterceptor {
     }
     req.setAttribute("owner", owner);
     return true;
+  }
+
+  @Override
+  public void afterCompletion(
+      HttpServletRequest req, HttpServletResponse res, Object handler, Exception error) {
+    boolean success = res.getStatus() < 400 && error == null;
+    AdminAudit.record(db, req, success ? "操作完成" : "操作未通过（HTTP " + res.getStatus() + "）", success);
   }
 
   static Fault denied() {
@@ -356,20 +376,36 @@ class Auth implements WebMvcConfigurer, HandlerInterceptor {
 
   @PostMapping("/api/admin/v1/auth/sessions")
   Doc admin(@RequestBody Doc b) {
-    if (!b.s("username").equals("admin")) throw denied();
+    String username = b.need("username");
     return guardedLogin(
         "admin",
-        "admin",
+        username,
         () -> {
-          if (adminPass.isBlank() || !equal(adminPass, b.s("password"))) return null;
-          long step = Credentials.totpStep(adminSecret, b.s("totp"), Instant.now());
+          String actor, secret;
+          if (username.equals("admin")) {
+            if (adminPass.isBlank() || !equal(adminPass, b.s("password"))) return null;
+            actor = "ops";
+            secret = adminSecret;
+          } else {
+            var login = db.find("admin-login", "platform", username);
+            if (login.isEmpty()
+                || !Credentials.matches(b.s("password"), login.get().obj("password"))) return null;
+            actor = login.get().s("staff_id");
+            secret = login.get().s("totp");
+            if (!db.one("admin-staff", "platform", actor).s("status").equals("active")) return null;
+          }
+          long step = Credentials.totpStep(secret, b.s("totp"), Instant.now());
           long last =
-              db.find("otp-counter", "admin", "admin")
-                  .map(d -> Long.parseLong(d.s("step")))
+              db.find("otp-counter", "admin", username)
+                  .map(v -> Long.parseLong(v.s("step")))
                   .orElse(-1L);
           if (step <= last) return null;
-          db.put("otp-counter", "admin", "admin", d("step", step));
-          return token("admin", "ops");
+          db.put("otp-counter", "admin", username, d("step", step));
+          if (!actor.equals("ops")) {
+            var staff = db.one("admin-staff", "platform", actor);
+            db.put("admin-staff", "platform", actor, staff.with("last_login_at", now()));
+          }
+          return token("admin", actor);
         });
   }
 

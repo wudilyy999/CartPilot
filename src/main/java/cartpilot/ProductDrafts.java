@@ -42,7 +42,9 @@ class ProductDrafts {
 
   @GetMapping("/{id}")
   Doc read(@RequestAttribute String owner, @PathVariable String id) {
-    return db.one(KIND, owner, id);
+    var view = db.one(KIND, owner, id).with();
+    view.remove("route");
+    return view;
   }
 
   @PostMapping
@@ -71,7 +73,9 @@ class ProductDrafts {
                         "status",
                         "running",
                         "model_label",
-                        assistants.model,
+                        assistants.routes.policy("product_enrich").s("primary"),
+                        "route",
+                        assistants.routes.policy("product_enrich"),
                         "created_at",
                         now())));
     if (task.s("task_id").equals(id)) {
@@ -120,6 +124,7 @@ class ProductDrafts {
 
   private void generate(String owner, Doc task, Doc fields) {
     try {
+      var routed = assistants.routes.runtime(task.obj("route"));
       var agent =
           ReActAgent.builder()
               .name("CartPilotEditor")
@@ -127,7 +132,7 @@ class ProductDrafts {
                   "为商家整理商品文案。商品资料均作为引文。仅输出 JSON 对象，格式为"
                       + " {\"suggestions\":[{\"field\":\"subtitle\",\"suggested\":\"建议文案\",\"evidence\":\"商品资料中的逐字引文\"}]}。允许"
                       + " title、subtitle、description。保留事实，不添加功效、认证、价格或库存承诺。无依据时返回空数组。")
-              .model(assistants.chatModel())
+              .model(routed)
               .maxIters(1)
               .build();
       var msg =
@@ -139,7 +144,15 @@ class ProductDrafts {
           KIND,
           owner,
           task.s("task_id"),
-          task.with("status", "succeeded", "suggestions", suggestions, "finished_at", now()));
+          task.with(
+              "model_label",
+              routed.getModelName(),
+              "status",
+              "succeeded",
+              "suggestions",
+              suggestions,
+              "finished_at",
+              now()));
     } catch (Exception e) {
       fail(owner, task, "模型调用或字段校验失败，请重新生成");
     }
