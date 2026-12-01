@@ -1,109 +1,74 @@
 import { useQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
 import { formatCents, formatTime } from '@cartpilot/api-client'
-import type { ReconciliationDay } from '@cartpilot/contracts'
-import { EmptyState, Tag } from '@cartpilot/ui'
-import { Form, Radio, Select, Table } from 'antd'
+import { EmptyState } from '@cartpilot/ui'
+import { Form, Input, Select, Table } from 'antd'
 import { useState } from 'react'
 import { ActionButton } from '../../../components/ActionModal'
 import { Block, PageHead, Panel } from '../../../components/Block'
 import { api } from '../../../lib/api'
-import { count } from '../../../lib/format'
 
 export const Route = createFileRoute('/_app/finance/reconciliation')({ component: ReconciliationPage })
 
-type Discrepancy = ReconciliationDay['discrepancies'][number] & { resolved_by?: string; resolved_at?: string }
-
-const TYPE: Record<Discrepancy['type'], { label: string; hint: string }> = {
-  long: { label: '长款', hint: '通道有、平台无：可能是支付回调丢失' },
-  short: { label: '短款', hint: '平台有、通道无：需与通道核实' },
-  amount: { label: '金额不符', hint: '双方都有但金额不同' },
+const endpoint = '/finance/payment-reconciliation'
+const kinds = {
+  amount_mismatch: '金额不符',
+  channel_txn_mismatch: '通道流水号不符',
+  ledger_mismatch: '记账凭证不符',
+  channel_only: '仅通道有记录',
+  platform_only: '仅平台有记录',
 }
+type Difference = {
+  payment_no: string
+  kind: keyof typeof kinds
+  platform_amount_cents?: number
+  channel_amount_cents?: number
+  resolved_by?: string
+  resolved_at?: string
+  reason?: string
+}
+type Report = {
+  report_id?: string
+  business_day: string
+  channel: string
+  checked_at: string
+  platform_count: number
+  channel_count: number
+  differences: Difference[]
+}
+type Bill = { business_day: string; rows: string }
+const money = (amount?: number) => amount === undefined ? '无记录' : formatCents(amount)
 
 function ReconciliationPage() {
-  const [date, setDate] = useState<string>()
-  const query = useQuery({ queryKey: ['reconciliation', date], queryFn: () => api<{ dates: string[]; day: ReconciliationDay | null }>('/finance/reconciliation', { query: { date } }) })
-
-  return (
-    <>
-      <PageHead
-        title="资金对账"
-        description="每日 02:30 拉取支付通道账单与平台支付流水逐笔核对。差异处理需写明原因，记入审计。"
-        actions={query.data && <Select aria-label="对账日期" style={{ width: 160 }} value={date ?? query.data.dates[0]} onChange={setDate} options={query.data.dates.map((d) => ({ value: d, label: d }))} />}
-      />
-      <Block query={query} rows={4} height={96}>
-        {({ day }) =>
-          day === null ? (
-            <Panel><EmptyState title="当日对账尚未完成" body="对账任务每日 02:30 运行，完成后显示结果。" /></Panel>
-          ) : (
-            <div className="adm-stack">
-              <div className="vc-kpis">
-                <div className="vc-kpi"><p className="vc-kpi__label">平台流水</p><p className="vc-kpi__value">{count(day.platform_count)}</p><p className="vc-kpi__delta">笔</p></div>
-                <div className="vc-kpi"><p className="vc-kpi__label">通道账单</p><p className="vc-kpi__value">{count(day.channel_count)}</p><p className="vc-kpi__delta">笔</p></div>
-                <div className="vc-kpi"><p className="vc-kpi__label">已匹配</p><p className="vc-kpi__value">{count(day.matched)}</p><p className="vc-kpi__delta">笔</p></div>
-                <div className="vc-kpi">
-                  <p className="vc-kpi__label">待处理差异</p>
-                  <p className="vc-kpi__value">{day.discrepancies.filter((x) => x.status === 'open').length}</p>
-                  <p className="vc-kpi__delta">共 {day.discrepancies.length} 笔差异</p>
-                </div>
-              </div>
-              <Panel title="差异明细" hint={`${day.date} 对账结果`} flush>
-                <Table<Discrepancy>
-                  rowKey="id"
-                  pagination={false}
-                  dataSource={day.discrepancies}
-                  locale={{ emptyText: '当日全部匹配，没有差异' }}
-                  columns={[
-                    { title: '类型', dataIndex: 'type', render: (v: Discrepancy['type']) => <><p className="vc-cell-title">{TYPE[v].label}</p><p className="vc-cell-sub">{TYPE[v].hint}</p></> },
-                    { title: '支付单号', dataIndex: 'payment_no', render: (v: string) => <span className="vc-mono">{v}</span> },
-                    { title: '平台金额', dataIndex: 'platform_cents', align: 'right', render: (v?: number) => (v === undefined ? <span className="adm-faint">无记录</span> : <span className="adm-num">{formatCents(v)}</span>) },
-                    { title: '通道金额', dataIndex: 'channel_cents', align: 'right', render: (v?: number) => (v === undefined ? <span className="adm-faint">无记录</span> : <span className="adm-num">{formatCents(v)}</span>) },
-                    {
-                      title: '处理',
-                      render: (_, r) =>
-                        r.status === 'resolved' ? (
-                          <><p>{r.resolution}</p>{r.resolved_by && <p className="vc-cell-sub">{r.resolved_by} · {formatTime(r.resolved_at!)}</p>}</>
-                        ) : (
-                          <Tag tone="danger">待处理</Tag>
-                        ),
-                    },
-                    {
-                      title: '',
-                      align: 'right',
-                      render: (_, r) =>
-                        r.status === 'open' && (
-                          <ActionButton<{ action: 'backfill' | 'refund' | 'verified'; reason: string }, unknown>
-                            perm="finance:reconcile:resolve"
-                            label="处理"
-                            buttonProps={{ type: 'link', size: 'small' }}
-                            danger
-                            title={`处理差异 ${r.payment_no}`}
-                            consequence={r.type === 'long' ? '补单会把通道收款记为对应订单支付成功；原路退款会把款项退回买家。两者都会产生资金流水，不可撤销。' : '短款与金额不符须先与通道核实，平台侧只能标记为已核实。'}
-                            initialValues={{ action: r.type === 'long' ? 'backfill' : 'verified' }}
-                            reason={{ label: '处理原因', required: true, placeholder: '核实过程与依据' }}
-                            okText="确认处理"
-                            submit={(v, key) => api(`/finance/reconciliation/discrepancies/${r.id}/resolve`, { method: 'POST', body: v, idempotencyKey: key })}
-                            successText="差异已处理"
-                          >
-                            <Form.Item name="action" label="处理方式">
-                              <Radio.Group
-                                options={
-                                  r.type === 'long'
-                                    ? [{ value: 'backfill', label: '补单' }, { value: 'refund', label: '原路退款' }, { value: 'verified', label: '标记为已核实' }]
-                                    : [{ value: 'verified', label: '标记为已核实' }]
-                                }
-                              />
-                            </Form.Item>
-                          </ActionButton>
-                        ),
-                    },
-                  ]}
-                />
-              </Panel>
-            </div>
-          )
-        }
-      </Block>
-    </>
-  )
+  const channel = 'mockpay_wallet'
+  const [day, setDay] = useState<string>()
+  const query = useQuery({queryKey:['payment-reconciliation', channel, day], queryFn:()=>api<{dates:string[]; report:Report|null}>(endpoint, {query:{channel,business_day:day}})})
+  return <>
+    <PageHead title="资金对账" description="核对模拟钱包账单、平台支付流水及记账凭证。" actions={
+      <ActionButton<Bill, Report> perm="finance:payment:view" label="核对账单" title="核对支付账单" okText="开始核对"
+        consequence="同一营业日的新账单会生成新的核对结果。" onDone={report=>setDay(report.business_day)}
+        submit={(values,key)=>api(endpoint,{method:'POST',body:{channel,business_day:values.business_day,rows:JSON.parse(values.rows)},idempotencyKey:key})}>
+        <Form.Item name="business_day" label="营业日" rules={[{required:true,message:'请选择已结束的营业日'}]}><Input type="date" /></Form.Item>
+        <Form.Item name="rows" label="通道明细 JSON" extra="每行需要支付单号 payment_no、通道流水号 channel_txn_no 和整数分金额 amount_cents。" rules={[
+          {required:true,message:'请填入通道明细'},
+          {validator:(_,text)=> {try {if (Array.isArray(JSON.parse(text))) return Promise.resolve()} catch {} return Promise.reject(new Error('请填入 JSON 数组'))}},
+        ]}><Input.TextArea rows={5} placeholder='[{"payment_no":"...","channel_txn_no":"...","amount_cents":100}]' /></Form.Item>
+      </ActionButton>
+    } />
+    <Block query={query}>{({dates,report})=> <Panel>
+      {dates.length>0 && <Select aria-label="对账日期" style={{width:170}} value={day ?? dates[0]} options={dates.map(value=>({value,label:value}))} onChange={setDay} />}
+      {!report ? <EmptyState title="还没有这一天的对账记录" body="提交已结束营业日的通道明细后可查看结果。" /> : <>
+        <p>{report.business_day} · 平台 {report.platform_count} 笔 · 通道 {report.channel_count} 笔 · 差异 {report.differences.length} 项</p>
+        <p className="adm-faint">核对时间 {formatTime(report.checked_at)}</p>
+        <Table rowKey={row=>`${row.payment_no}/${row.kind}`} size="small" dataSource={report.differences} pagination={{pageSize:20,hideOnSinglePage:true}} columns={[
+          {title:'支付单号',dataIndex:'payment_no'}, {title:'差异',dataIndex:'kind',render:(kind:Difference['kind'])=>kinds[kind]},
+          {title:'平台金额',dataIndex:'platform_amount_cents',render:money}, {title:'通道金额',dataIndex:'channel_amount_cents',render:money},
+          {title:'处置',render:(_,row:Difference)=>row.resolved_at ? <><p>已核实</p><p>{row.reason}</p><p className="adm-faint">{row.resolved_by} · {formatTime(row.resolved_at)}</p></> : report.report_id ?
+            <ActionButton<{reason:string},Report> perm="finance:reconcile:resolve" label="登记核实" title="登记差异核实结果" okText="确认登记"
+              reason={{label:'核实依据',required:true}} consequence="保存当前差异的核实依据与操作记录。"
+              submit={(values,key)=>api(`${endpoint}/${report.report_id}/resolve`,{method:'POST',body:{...values,channel,business_day:report.business_day,payment_no:row.payment_no,kind:row.kind},idempotencyKey:key})} /> : '历史报告'},
+        ]} />
+      </>}
+    </Panel>}</Block>
+  </>
 }

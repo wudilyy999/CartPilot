@@ -82,12 +82,13 @@ class Evaluations {
 
   @GetMapping("/eval-suites")
   Doc suites() {
+    boolean available = assistants.enabled() && AiSwitches.enabled(db, "evaluation");
     return items(db.list("eval-suite", "platform"))
         .with(
             "models",
-            assistants.enabled() ? assistants.routes.choices : List.of(),
+            available ? assistants.routes.choices : List.of(),
             "routes_unavailable",
-            !assistants.enabled(),
+            !available,
             "candidates",
             candidates(""));
   }
@@ -188,6 +189,7 @@ class Evaluations {
       @RequestBody Doc body,
       @RequestHeader("Idempotency-Key") String key) {
     String suite = body.need("suite_id"), model = body.need("model"), id = id();
+    AiSwitches.requireEnabled(db, "evaluation");
     if (!assistants.enabled() || !assistants.routes.choices.contains(model))
       throw new Fault(503, "DEGRADED", "所选模型未配置");
     var receipt =

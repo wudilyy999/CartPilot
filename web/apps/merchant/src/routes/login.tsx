@@ -135,7 +135,7 @@ function LoginPage() {
           </>
         )}
       </div>
-      {import.meta.env.DEV && <p className="m-auth__legal">本地联调账号 roamix / voyacart（店主），roamix-ops、roamix-cs、roamix-fin 为运营、客服、财务。</p>}
+      {import.meta.env.DEV && <p className="m-auth__legal">本地店主账号为 merchant，使用启动服务时设置的商家密码。受邀员工可用手机号激活。</p>}
       {activating && <Activation onClose={() => setActivating(false)} onSuccess={(phone) => { setActivating(false); form.setFieldValue('account', phone); void message.success('激活成功，请登录') }} />}
     </div>
   )

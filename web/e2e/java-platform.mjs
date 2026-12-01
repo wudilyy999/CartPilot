@@ -8,6 +8,7 @@ import { createHmac, randomInt, randomUUID } from 'node:crypto'
 import { chromium } from 'playwright-core'
 import { verifyGateways } from './compose.mjs'
 import { verifyOrderJourney } from './order-journey.mjs'
+import { inspectPages } from './page-inventory.mjs'
 
 // 独立的内存库和合成账号。测试连接实际打包后的 Java 服务，以及三个生产构建。
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -89,4 +90,5 @@ try {
   }
   await verifyGateways({ env: gatewayEnvironment, browser })
   await verifyOrderJourney(browser, gatewayEnvironment)
+  if (process.argv.includes('--pages')) await inspectPages(browser, gatewayEnvironment)
 } finally {clearTimeout(timer);if(browser)await browser.close();for(const server of servers)await server.close();if(probe && probe.exitCode===null){const ended=once(probe,'exit');probe.kill();await ended}}

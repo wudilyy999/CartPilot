@@ -133,7 +133,7 @@ function RoutesPanel() {
 function SwitchesPanel() {
   const query = useQuery({ queryKey: ['ai-switches'], queryFn: () => api<{ items: FeatureSwitch[] }>('/ai/switches') })
   return (
-    <Panel title="功能开关" hint="关闭后对应入口隐藏或任务暂停，其他功能不受影响。标记“自动”的开关会被熔断自动切换。">
+    <Panel title="功能开关" hint="关闭后暂停该场景的新模型调用。">
       <Block query={query} rows={4}>{(d) => <SwitchList items={d.items} path="/ai/switches" perm="ai:switch:edit" />}</Block>
     </Panel>
   )

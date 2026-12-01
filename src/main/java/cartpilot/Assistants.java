@@ -23,6 +23,7 @@ public class Assistants {
   final Trade trade;
   final Reminders reminders;
   final Preferences preferences;
+  final ProductManagement products;
   final Returns returns;
   final String model, key, url;
   final ModelRoutes routes;
@@ -36,6 +37,7 @@ public class Assistants {
       Trade trade,
       Reminders reminders,
       Preferences preferences,
+      ProductManagement products,
       Returns returns,
       ModelRoutes routes,
       @Value("${cartpilot.model.name}") String model,
@@ -46,6 +48,7 @@ public class Assistants {
     this.trade = trade;
     this.reminders = reminders;
     this.preferences = preferences;
+    this.products = products;
     this.returns = returns;
     this.routes = routes;
     this.model = model;
@@ -77,13 +80,14 @@ public class Assistants {
 
   @GetMapping("/status")
   Doc status(@PathVariable String side) {
+    boolean active = AiSwitches.enabled(db, side + "_chat");
     return d(
         "available",
-        enabled(),
+        enabled() && active,
         "model_label",
         routes.policy(side + "_chat").s("primary"),
         "reason",
-        enabled() ? "" : "未配置模型",
+        !active ? "运营已暂停此助手" : enabled() ? "" : "未配置模型",
         "approvable_proposal_kinds",
         side.equals("buyer")
             ? List.of(
@@ -218,6 +222,7 @@ public class Assistants {
       @RequestAttribute String sid,
       @RequestHeader("Idempotency-Key") String requestKey) {
     String text = b.need("text");
+    AiSwitches.requireEnabled(db, side + "_chat");
     if (!enabled()) throw new Fault(503, "LLM_UNAVAILABLE", "请配置模型");
     String rid = id(), mid = id(), uid = id();
     if (!capacity.tryAcquire()) throw new Fault(429, "AGENT_BUSY", "助手正在忙");
@@ -694,7 +699,8 @@ public class Assistants {
     public String propose_price(
         @ToolParam(name = "sku_id") String sku, @ToolParam(name = "price_cents") int price) {
       var row = c.sku(sku);
-      if (!who.equals(c.product(row.s("product_id")).s("shop_id"))) throw Fault.missing();
+      var product = c.product(row.s("product_id"));
+      if (!who.equals(product.s("shop_id"))) throw Fault.missing();
       if (price <= 0 || price > 100000000) throw Fault.bad("price_cents");
       var p =
           draft(
@@ -704,7 +710,11 @@ public class Assistants {
                   price,
                   "调整售价",
                   row.n("price_cents") + " 分 → " + price + " 分")
-              .with("before_price", row.n("price_cents"));
+              .with(
+                  "before_price",
+                  row.n("price_cents"),
+                  "product_version_at_preview",
+                  ProductManagement.version(product));
       drafts.add(p);
       return json(p);
     }
@@ -839,14 +849,7 @@ public class Assistants {
                   if (sku.n("stock") != p.n("before_stock")) throw Fault.conflict("库存已变更");
                   reminders.office.adjust(owner, target, p.n("amount"), "经营助手提案 " + id);
                 }
-                case "price_changes" -> {
-                  if (db.sql.update(
-                          "update inventory set price=? where sku=? and price=?",
-                          p.n("amount"),
-                          target,
-                          p.n("before_price"))
-                      != 1) throw Fault.conflict("价格已变更");
-                }
+                case "price_changes" -> products.changePrice(owner, target, p.n("amount"), p);
                 default -> throw Fault.missing();
               }
             }

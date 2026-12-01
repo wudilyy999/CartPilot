@@ -89,7 +89,7 @@ function Login() {
         <Button type="submit" size="lg" block loading={login.isPending}>
           登录
         </Button>
-        {import.meta.env.DEV && <p className="b-muted b-small b-auth__hint">本地联调账号：13812345678 / voyacart123；验证码登录会显示模拟短信。</p>}
+        {import.meta.env.DEV && <p className="b-muted b-small b-auth__hint">开启开发短信后，可用验证码登录，验证码显示在输入框下方。</p>}
       </form>
     </AuthLayout>
   )

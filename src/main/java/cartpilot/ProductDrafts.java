@@ -52,6 +52,7 @@ class ProductDrafts {
       @RequestAttribute String owner,
       @RequestBody Doc body,
       @RequestHeader("Idempotency-Key") String key) {
+    AiSwitches.requireEnabled(db, "product_enrich");
     if (!assistants.enabled()) throw new Fault(503, "DEGRADED", "请先配置模型");
     if (json(body).getBytes(StandardCharsets.UTF_8).length > 32768) throw Fault.bad("草稿长度");
     var fields = fields(owner, body);

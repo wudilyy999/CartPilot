@@ -102,3 +102,7 @@ PUT	/system/staff/{id}	system:staff:edit
 
 # Java runtime route configuration
 PUT	/ai/model-routes/{scene}	ai:route:edit
+GET	/ai/switches	ai:view
+PUT	/ai/switches/{scene}	ai:switch:edit
+GET	/finance/payment-reconciliation	finance:reconcile:view
+POST	/finance/payment-reconciliation/{reportId}/resolve	finance:reconcile:resolve

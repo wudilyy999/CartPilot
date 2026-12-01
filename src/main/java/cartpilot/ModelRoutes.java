@@ -133,6 +133,7 @@ class ModelRoutes {
     String scene = policy.s("scene"), day = LocalDate.now(ZoneOffset.UTC).toString();
     return db.write(
         () -> {
+          AiSwitches.requireEnabled(db, scene);
           var circuit = db.find("model-circuit", scene, model).orElse(d());
           String state = breaker(circuit);
           if (state.equals("open") || state.equals("half_open") && !circuit.s("probe").isBlank())

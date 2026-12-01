@@ -532,6 +532,37 @@ class ProductManagement {
     return items(result);
   }
 
+  // 调用方在幂等写事务内执行。人工批量改价与已批准的助手提案共用版本和流水。
+  void changePrice(String shop, String id, int price, Doc proposal) {
+    var sku = catalog.sku(id);
+    var product = own(shop, sku.s("product_id"));
+    if (product.rows("skus").stream().noneMatch(row -> id.equals(row.s("id"))))
+      throw Fault.missing();
+    int before = sku.n("price_cents");
+    if (proposal != null
+        && (before != proposal.n("before_price")
+            || proposal.containsKey("product_version_at_preview")
+                && version(product) != proposal.n("product_version_at_preview")))
+      throw Fault.conflict("商品已变化，请重新生成改价提案");
+    if (price == before) return;
+    db.sql.update("update inventory set price=? where sku=?", price, id);
+    save(product.with("version", version(product) + 1));
+    var entry =
+        d(
+            "sku_id",
+            id,
+            "before",
+            before,
+            "after",
+            price,
+            "at",
+            now(),
+            "source",
+            proposal == null ? "merchant" : "assistant");
+    if (proposal != null) entry.put("proposal_id", proposal.s("id"));
+    db.put("price-log", shop, id(), entry);
+  }
+
   @PostMapping("/api/merchant/v1/products/batch/price")
   Doc batchPrice(
       @RequestAttribute String owner,
@@ -549,20 +580,7 @@ class ProductManagement {
           for (var change : changes) {
             String id = change.s("sku_id");
             try {
-              var sku = catalog.sku(id);
-              var p = own(owner, sku.s("product_id"));
-              if (p.rows("skus").stream().noneMatch(s -> id.equals(s.s("id"))))
-                throw Fault.missing();
-              int price = Shipping.bounded(change, "price_cents", 1, 100000000);
-              if (price != sku.n("price_cents")) {
-                db.sql.update("update inventory set price=? where sku=?", price, id);
-                save(p.with("version", version(p) + 1));
-                db.put(
-                    "price-log",
-                    owner,
-                    id(),
-                    d("sku_id", id, "before", sku.n("price_cents"), "after", price, "at", now()));
-              }
+              changePrice(owner, id, Shipping.bounded(change, "price_cents", 1, 100000000), null);
               results.add(d("id", id, "ok", true));
             } catch (Fault e) {
               results.add(d("id", id, "ok", false, "code", e.code, "message", e.getMessage()));

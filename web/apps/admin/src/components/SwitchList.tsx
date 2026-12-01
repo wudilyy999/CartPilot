@@ -16,7 +16,7 @@ export function SwitchList({ items, path, perm }: { items: FeatureSwitch[]; path
               {s.label} <span className="vc-mono adm-faint">{s.key}</span> {s.auto && <Tag>自动</Tag>}
             </p>
             <p className="adm-muted" style={{ fontSize: 13 }}>{s.description}</p>
-            <p className="adm-list__meta">{s.updated_by} · {relativeTime(s.updated_at)}</p>
+            <p className="adm-list__meta">{s.updated_by}{s.updated_at && ` · ${relativeTime(s.updated_at)}` }</p>
           </div>
           <Tag tone={s.enabled ? 'success' : 'danger'}>{s.enabled ? '开启' : '已关闭'}</Tag>
           <ActionButton<{ enabled: boolean; reason: string }, unknown>

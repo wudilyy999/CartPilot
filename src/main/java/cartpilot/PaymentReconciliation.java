@@ -15,6 +15,52 @@ class PaymentReconciliation {
     this.db = db;
   }
 
+  @GetMapping("/api/admin/v1/finance/payment-reconciliation")
+  Doc reports(
+      @RequestParam(defaultValue = "mockpay_wallet") String channel,
+      @RequestParam(name = "business_day", defaultValue = "") String date) {
+    if (!channel.matches("[a-z0-9_-]{1,24}")) throw Fault.bad("channel");
+    var days =
+        db.sql.queryForList(
+            "select id from records where kind='reconciliation' and owner=? order by id desc",
+            String.class,
+            channel);
+    String selected = date.isBlank() && !days.isEmpty() ? days.getFirst() : date;
+    return d("dates", days, "report", db.find("reconciliation", channel, selected).orElse(null));
+  }
+
+  @PostMapping("/api/admin/v1/finance/payment-reconciliation/{reportId}/resolve")
+  Doc resolve(
+      @RequestAttribute String owner,
+      @PathVariable String reportId,
+      @RequestBody Doc body,
+      @RequestHeader("Idempotency-Key") String key) {
+    String channel = body.need("channel"),
+        day = body.need("business_day"),
+        reason = Shipping.text(body, "reason", 500);
+    return db.once(
+        owner,
+        "reconcile-resolve/" + reportId,
+        key,
+        body,
+        () -> {
+          var report = db.one("reconciliation", channel, day);
+          if (!reportId.equals(report.s("report_id"))) throw Fault.conflict("该日已生成新对账结果，请刷新");
+          var differences = report.rows("differences");
+          var discrepancy =
+              differences.stream()
+                  .filter(
+                      row ->
+                          row.s("payment_no").equals(body.s("payment_no"))
+                              && row.s("kind").equals(body.s("kind")))
+                  .findFirst()
+                  .orElseThrow(Fault::missing);
+          if (discrepancy.containsKey("resolved_at")) throw Fault.conflict("差异已核实");
+          discrepancy.putAll(d("resolved_by", owner, "resolved_at", now(), "reason", reason));
+          return db.put("reconciliation", channel, day, report.with("differences", differences));
+        });
+  }
+
   @PostMapping("/api/admin/v1/finance/payment-reconciliation")
   Doc compare(
       @RequestAttribute String owner,
@@ -88,6 +134,8 @@ class PaymentReconciliation {
                   .thenComparing(row -> row.s("kind")));
           var result =
               d(
+                  "report_id",
+                  id(),
                   "platform_count",
                   platformCount,
                   "channel_count",

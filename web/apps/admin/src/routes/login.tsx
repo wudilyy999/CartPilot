@@ -72,7 +72,7 @@ function LoginPage() {
         </Form>
         {import.meta.env.DEV && (
           <p className="adm-login__demo">
-            本地联调账号：admin（全部权限）、viewer（只读）、chenxi、lina、zhaolei、wutong；密码 voyacart-demo，动态口令任意 6 位数字。
+            本地管理员账号为 admin，使用启动服务时设置的密码和验证器的六位动态口令。
           </p>
         )}
       </div>

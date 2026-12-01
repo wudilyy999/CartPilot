@@ -79,6 +79,22 @@ class PlatformTest {
                             "propose_cart",
                             "arguments",
                             json(d("sku_id", "P1001-S1", "quantity", 1))))));
+          if (!result && json(req.get("messages")).contains("经营改价验收样本")) {
+            m.put(
+                "tool_calls",
+                List.of(
+                    d(
+                        "id",
+                        "merchant-price-1",
+                        "type",
+                        "function",
+                        "function",
+                        d(
+                            "name",
+                            "propose_price",
+                            "arguments",
+                            json(d("sku_id", "P1001-S1", "price_cents", 17777))))));
+          }
           if (req.rows("messages").stream()
               .anyMatch(
                   message ->
@@ -342,6 +358,84 @@ class PlatformTest {
     }
     assertEquals(before - 2, catalog.sku(sku).n("stock"));
     assertEquals(409, call("POST", "/orders", t, b, id()).getStatusCode().value());
+  }
+
+  private Doc merchantPriceProposal(String merchant) {
+    String cid = roleOk("merchant", "POST", "/agent/conversations", merchant, d()).s("id");
+    var run =
+        roleOk(
+            "merchant",
+            "POST",
+            "/agent/conversations/" + cid + "/runs",
+            merchant,
+            d("text", "经营改价验收样本"));
+    var headers = new HttpHeaders();
+    headers.setBearerAuth(merchant);
+    String events =
+        http.exchange(
+                "/api/merchant/v1/agent/runs/" + run.s("run_id") + "/events",
+                HttpMethod.GET,
+                new HttpEntity<>(headers),
+                String.class)
+            .getBody();
+    assertTrue(events.contains("tool.finished"));
+    assertTrue(events.contains("propose_price"));
+    assertTrue(events.contains("proposal.created"));
+    return roleOk("merchant", "GET", "/agent/proposals", merchant, null).rows("items").stream()
+        .filter(p -> cid.equals(p.s("conversation_id")))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  @Test
+  void merchantAgentPriceApprovalUsesSameVersionAndLedgerAsManualEdits() {
+    String sku = "P1001-S1";
+    var starting = catalog.sku(sku);
+    String product = starting.s("product_id"), shop = catalog.catalogEntry(product).s("shop_id");
+    String merchant = auth.token("merchant", shop).s("access_token");
+    int initial = starting.n("price_cents");
+    var approve = d("decision", "approve", "proposal_version", 1);
+    try {
+      var stale = merchantPriceProposal(merchant);
+      assertEquals(initial, catalog.sku(sku).n("price_cents"));
+      for (int price : List.of(initial + 1, initial)) {
+        var batch =
+            roleOk(
+                "merchant",
+                "POST",
+                "/products/batch/price",
+                merchant,
+                d("items", List.of(d("sku_id", sku, "price_cents", price))));
+        assertEquals(true, batch.rows("results").getFirst().get("ok"));
+      }
+      String path = "/agent/proposals/" + stale.s("id") + "/decision";
+      assertEquals(
+          409, roleRequest("merchant", "POST", path, merchant, approve).getStatusCode().value());
+      assertEquals(initial, catalog.sku(sku).n("price_cents"));
+      var fresh = merchantPriceProposal(merchant);
+      int before = ProductManagement.version(catalog.catalogEntry(product));
+      path = "/agent/proposals/" + fresh.s("id") + "/decision";
+      assertEquals("executed", roleOk("merchant", "POST", path, merchant, approve).s("status"));
+      assertEquals(17777, catalog.sku(sku).n("price_cents"));
+      assertEquals(before + 1, ProductManagement.version(catalog.catalogEntry(product)));
+      assertEquals(
+          1,
+          db.list("price-log", shop).stream()
+              .filter(
+                  row ->
+                      fresh.s("id").equals(row.s("proposal_id"))
+                          && row.s("source").equals("assistant")
+                          && row.n("before") == initial
+                          && row.n("after") == 17777)
+              .count());
+    } finally {
+      roleOk(
+          "merchant",
+          "POST",
+          "/products/batch/price",
+          merchant,
+          d("items", List.of(d("sku_id", sku, "price_cents", initial))));
+    }
   }
 
   record Contender(int number, String buyer, String token, String key, Doc body) {}
@@ -1050,6 +1144,33 @@ class PlatformTest {
     }
   }
 
+  @Test
+  void operationalSwitchStopsNewAgentCallsAndLeavesOtherScenesAvailable() {
+    String admin = auth.token("admin", "ops").s("access_token"), buyer = login("13900001921");
+    String path = "/ai/switches/buyer_chat";
+    var off = d("enabled", false, "reason", "暂停合成测例");
+    assertEquals(4, roleOk("admin", "GET", "/ai/switches", admin, null).rows("items").size());
+    String cid = ok("POST", "/agent/conversations", buyer, d()).s("id");
+    try {
+      roleOk("admin", "PUT", path, admin, off);
+      assertEquals(false, ok("GET", "/agent/status", buyer, null).get("available"));
+      int calls = modelCalls.get();
+      var refused =
+          call("POST", "/agent/conversations/" + cid + "/runs", buyer, d("text", "临时暂停验收"), id());
+      assertEquals(503, refused.getStatusCode().value());
+      assertEquals("SCENE_DISABLED", refused.getBody().s("code"));
+      var policy = modelRoutes.policy("buyer_chat");
+      assertEquals(
+          "SCENE_DISABLED",
+          assertThrows(Fault.class, () -> modelRoutes.reserve(policy, "offline", 20)).code);
+      assertTrue(AiSwitches.enabled(db, "product_enrich"));
+      assertEquals(calls, modelCalls.get());
+    } finally {
+      roleOk("admin", "PUT", path, admin, off.with("enabled", true, "reason", "恢复合成测例"));
+    }
+    assertEquals(true, ok("GET", "/agent/status", buyer, null).get("available"));
+  }
+
   @Autowired ModelRoutes modelRoutes;
 
   @Test
@@ -1549,6 +1670,33 @@ class PlatformTest {
             "ledger_mismatch",
             "channel_only"),
         report.rows("differences").stream().map(row -> row.s("kind")).toList());
+    String history = path + "?channel=" + channel + "&business_day=" + day;
+    assertEquals(
+        report.s("report_id"),
+        roleOk("admin", "GET", history, admin, null).obj("report").s("report_id"));
+    var evidence =
+        d(
+            "channel",
+            channel,
+            "business_day",
+            day.toString(),
+            "payment_no",
+            "bill-C",
+            "kind",
+            "ledger_mismatch",
+            "reason",
+            "已核实合成凭证");
+    String resolve = path + "/" + report.s("report_id") + "/resolve";
+    var checked = roleOk("admin", "POST", resolve, admin, evidence);
+    assertEquals(
+        1, checked.rows("differences").stream().filter(d -> d.containsKey("resolved_by")).count());
+    assertEquals(
+        409, roleRequest("admin", "POST", resolve, admin, evidence).getStatusCode().value());
+    var fresh = roleOk("admin", "POST", path, admin, body);
+    assertNotEquals(report.s("report_id"), fresh.s("report_id"));
+    assertEquals(
+        409, roleRequest("admin", "POST", resolve, admin, evidence).getStatusCode().value());
+    assertFalse(fresh.rows("differences").stream().anyMatch(d -> d.containsKey("resolved_by")));
     assertEquals(
         422,
         roleRequest(
