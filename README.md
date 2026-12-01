@@ -27,7 +27,7 @@ pnpm dev
 | 商家 | [商家中心](http://127.0.0.1:5181) | 账号 `merchant`、环境变量 `CARTPILOT_MERCHANT_PASSWORD` 设置的密码和页面验证码 |
 | 运营 | [运营平台](http://127.0.0.1:5182) | 账号 `admin`、`CARTPILOT_ADMIN_PASSWORD` 设置的密码和验证器的六位动态口令。将相同的 Base32 密钥配置给验证器和 `CARTPILOT_ADMIN_TOTP_SECRET` |
 
-这些变量在启动 Java 进程前设置。也可执行 `docker compose up --build` 启动 API 和三个静态站点，买家、商家、运营的映射端口分别为 18080、18081、18082。
+这些变量在启动 Java 进程前设置。也可执行 `docker compose up --build` 启动 API 和三个静态站点，买家、商家、运营的映射端口分别为 18080、18081、18082。若当前网络访问 Docker Hub 超时，可将 `CARTPILOT_IMAGE_REGISTRY` 设为 `public.ecr.aws/docker/library` 后重新构建。
 
 ## 配置 AgentScope
 
@@ -44,6 +44,8 @@ pnpm dev
 | Java 打包与 H2 | 在根目录运行 `./mvnw.cmd verify` | 31 个测试通过，含 SDK、购物和经营流程、路由对照与查询成本 |
 | MySQL 8.4.6 | Windows 执行 `./scripts/verify/mysql.ps1 -MySqlHome '本机已解压的 MySQL 目录'` | 脚本启动独立回环实例、新建测试库、执行 HTTP 业务回归并关闭实例。覆盖员工、文案补全、优惠券、结算和余额核对的 26 个业务用例通过 |
 | 三端生产构建联调 | 构建前端及 Java 包后，在 `web/` 执行 `pnpm e2e:java` | Edge 在三端生产构建中完成同一笔订单的购物车下单、模拟支付、商家发货、买家收货及运营查单，另覆盖员工邀请和激活 |
+
+容器部署也可复核同一笔订单。验收用 Compose 环境和运行步骤见[容器部署与浏览器验收](docs/改动记录/2026-12-02/容器部署与浏览器验收.md)。
 
 当前 Java 进程统一处理入驻及资质审核、商品草稿与运营审核、上下架、购物结算、库存预占、履约、退货、优惠券和本地资金模拟。运营强制下架会同步影响买家详情和下单复核。商家在编辑器中逐字段采纳 AgentScope 文案建议，保存和送审仍由商家发起。
 

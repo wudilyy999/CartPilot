@@ -935,6 +935,14 @@ class PlatformTest {
     db.put("review", "platform", rid, saved);
     String admin = auth.token("admin", "ops").s("access_token"),
         failures = "/ops/mq/order-review/" + rid + "/failures";
+    var topics = roleOk("admin", "GET", "/ops/mq/topics", admin, null).rows("items");
+    assertTrue(
+        topics.stream()
+            .anyMatch(
+                topic ->
+                    topic.s("topic").equals(ReviewProjection.TOPIC)
+                        && topic.n("dead_letters") > 0));
+    assertTrue(topics.stream().anyMatch(topic -> topic.s("topic").equals(OrderProjection.TOPIC)));
     var refused = roleOk("admin", "GET", failures, admin, null).rows("items");
     assertEquals(1, refused.size());
     assertEquals(delivery, refused.getFirst().s("message_id"));

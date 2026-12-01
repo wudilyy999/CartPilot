@@ -1,7 +1,10 @@
 name: cartpilot
 services:
   api:
-    build: .
+    build:
+      context: .
+      args:
+        IMAGE_REGISTRY: ${CARTPILOT_IMAGE_REGISTRY:-docker.io/library}
     ports: ["127.0.0.1:18100:18100"]
     volumes: ["cartpilot-data:/app/var"]
     environment:
@@ -14,15 +17,15 @@ services:
       MODEL_BASE_URL: ${MODEL_BASE_URL:-https://api.openai.com/v1}
       MODEL_API_KEY: ${MODEL_API_KEY:-}
   buyer:
-    build: {context: ., dockerfile: deploy/web/Dockerfile, args: {SIDE: buyer}}
+    build: {context: ., dockerfile: deploy/web/Dockerfile, args: {SIDE: buyer, IMAGE_REGISTRY: "${CARTPILOT_IMAGE_REGISTRY:-docker.io/library}"}}
     ports: ["127.0.0.1:18080:80"]
     depends_on: [api]
   merchant:
-    build: {context: ., dockerfile: deploy/web/Dockerfile, args: {SIDE: merchant}}
+    build: {context: ., dockerfile: deploy/web/Dockerfile, args: {SIDE: merchant, IMAGE_REGISTRY: "${CARTPILOT_IMAGE_REGISTRY:-docker.io/library}"}}
     ports: ["127.0.0.1:18081:80"]
     depends_on: [api]
   admin:
-    build: {context: ., dockerfile: deploy/web/Dockerfile, args: {SIDE: admin}}
+    build: {context: ., dockerfile: deploy/web/Dockerfile, args: {SIDE: admin, IMAGE_REGISTRY: "${CARTPILOT_IMAGE_REGISTRY:-docker.io/library}"}}
     ports: ["127.0.0.1:18082:80"]
     depends_on: [api]
 volumes:

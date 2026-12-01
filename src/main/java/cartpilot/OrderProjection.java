@@ -12,6 +12,10 @@ import org.springframework.web.bind.annotation.*;
 @RequestMapping("/api/admin/v1/ops")
 class OrderProjection {
   static final String TOPIC = "order.changed", GROUP = "order-search";
+  // 评价认领和订单索引共享投递表，通过投递号关联到持久化的评价事件。
+  private static final String INDEX_EVENT =
+      "not exists (select 1 from records r where r.kind='review-delivery' and r.owner='platform'"
+          + " and r.id=order_outbox.event_id)";
   final Store db;
 
   OrderProjection(Store db) {
@@ -22,8 +26,10 @@ class OrderProjection {
               db.sql.query(
                   "select r.owner,r.id from records r left join order_search s on s.order_no=r.id"
                       + " where r.kind='order' and s.order_no is null and not exists(select 1 from"
-                      + " order_outbox e where e.order_no=r.id and e.delivery_state in"
-                      + " ('pending','dead','discarded'))",
+                      + " order_outbox where order_outbox.order_no=r.id and delivery_state in"
+                      + " ('pending','dead','discarded') and "
+                      + INDEX_EVENT
+                      + ")",
                   (rs, n) -> Map.entry(rs.getString(1), rs.getString(2)));
           missing.forEach(row -> enqueue(db.sql, row.getKey(), row.getValue()));
           return null;
@@ -143,7 +149,8 @@ class OrderProjection {
                 id);
             db.sql.update(
                 "update order_outbox set delivery_state='resolved' where order_no=? and"
-                    + " delivery_state='discarded'",
+                    + " delivery_state='discarded' and "
+                    + INDEX_EVENT,
                 no);
             return true;
           });
@@ -218,7 +225,8 @@ class OrderProjection {
     return flag().get("enabled").equals(true)
         && db.sql.queryForObject(
                 "select count(*) from order_outbox where delivery_state in"
-                    + " ('pending','dead','discarded')",
+                    + " ('pending','dead','discarded') and "
+                    + INDEX_EVENT,
                 Long.class)
             == 0;
   }
@@ -275,24 +283,28 @@ class OrderProjection {
 
   @GetMapping("/mq/topics")
   Doc topics() {
-    return items(
-        List.of(
-            d(
-                "topic",
-                TOPIC,
-                "group",
-                GROUP,
-                "backlog",
-                count("pending"),
-                "tps",
-                db.sql.queryForObject(
-                        "select count(*) from order_outbox where delivery_state='done' and"
-                            + " finished_ms>=?",
-                        Long.class,
-                        System.currentTimeMillis() - 60000)
-                    / 60.0,
-                "dead_letters",
-                count("dead"))));
+    var topics = new LinkedHashMap<String, Doc>();
+    for (String topic : List.of(TOPIC, ReviewProjection.TOPIC))
+      topics.put(
+          topic, d("topic", topic, "group", GROUP, "backlog", 0, "tps", 0.0, "dead_letters", 0));
+    db.sql.query(
+        "select case when r.id is null then 'order.changed' else 'review.submitted' end as"
+            + " topic,e.delivery_state,count(*) from order_outbox e left join records r on"
+            + " r.kind='review-delivery' and r.owner='platform' and r.id=e.event_id where"
+            + " e.delivery_state in ('pending','dead') or (e.delivery_state='done' and"
+            + " e.finished_ms>=?) group by case when r.id is null then 'order.changed' else"
+            + " 'review.submitted' end,e.delivery_state",
+        rs -> {
+          var row = topics.get(rs.getString(1));
+          long count = rs.getLong(3);
+          switch (rs.getString(2)) {
+            case "pending" -> row.put("backlog", count);
+            case "dead" -> row.put("dead_letters", count);
+            case "done" -> row.put("tps", count / 60.0);
+          }
+        },
+        System.currentTimeMillis() - 60000);
+    return items(topics.values());
   }
 
   @GetMapping("/outbox")
