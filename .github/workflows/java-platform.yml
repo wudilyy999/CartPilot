@@ -54,5 +54,16 @@ jobs:
       - run: docker compose up --build -d
       - run: curl --fail --silent --show-error --retry 30 --retry-all-errors --retry-delay 2 http://127.0.0.1:18100/ready
       - run: node web/e2e/java-platform.mjs --compose --pages
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21'}
+      - name: Exercise AgentScope tools against the packaged application
+        run: |
+          mkdir -p target
+          docker compose cp api:/app/app.jar target/cartpilot-1.0.0.jar
+          for side in buyer merchant admin; do
+            mkdir -p "web/apps/$side/dist"
+            docker compose cp "$side:/usr/share/nginx/html/." "web/apps/$side/dist"
+          done
+          node web/e2e/java-platform.mjs --agent
       - if: always()
         run: docker compose down -v
