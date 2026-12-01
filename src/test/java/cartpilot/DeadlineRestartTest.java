@@ -39,6 +39,85 @@ class DeadlineRestartTest {
   }
 
   @Test
+  void interruptedAgentRunCanReplayItsTerminalEventAndChargesUnknownUsageOnce() throws Exception {
+    String owner = "restart-buyer", cid = "restart-conversation", runId = "restart-run";
+    Doc ticket;
+    try (var source = open()) {
+      var db = store(source);
+      var routes = new ModelRoutes(db, "offline", "", "", "");
+      ticket = routes.reserve(routes.policy("buyer_chat"), "offline", 48).record();
+      db.put(
+          "conversation",
+          owner,
+          cid,
+          d(
+              "id",
+              cid,
+              "active_run_id",
+              runId,
+              "messages",
+              List.of(d("id", "user", "role", "user", "content", "查库存"))));
+      db.put(
+          "run",
+          owner,
+          runId,
+          d(
+              "id",
+              runId,
+              "conversation_id",
+              cid,
+              "role",
+              "buyer",
+              "status",
+              "running",
+              "started",
+              System.currentTimeMillis(),
+              "message_id",
+              "assistant",
+              "events",
+              List.of(d("type", "run.started")),
+              "model_calls",
+              List.of(d("status", "running"))));
+    }
+    for (int restart = 1; restart <= 2; restart++) {
+      try (var source = open()) {
+        var db = store(source);
+        var routes = new ModelRoutes(db, "offline", "", "", "");
+        var assistants =
+            new Assistants(db, null, null, null, null, null, null, routes, "offline", "", "");
+        try {
+          var run = db.one("run", owner, runId);
+          assertEquals("interrupted", run.s("status"));
+          assertEquals("outcome_unknown", run.rows("model_calls").getFirst().s("status"));
+          var conversation = assistants.conversation(owner, cid);
+          assertFalse(conversation.containsKey("active_run_id"));
+          assertEquals(2, conversation.rows("messages").size());
+          assertTrue(db.list("proposal", owner).isEmpty());
+          var body = new java.io.ByteArrayOutputStream();
+          assistants
+              .events(owner, runId, 1, new org.springframework.mock.web.MockHttpServletResponse())
+              .writeTo(body);
+          var replay = body.toString(java.nio.charset.StandardCharsets.UTF_8);
+          assertFalse(replay.contains("event: run.started"));
+          assertEquals(1, replay.lines().filter("event: run.finished"::equals).count());
+          assertTrue(replay.contains("interrupted"));
+          routes.settle(ticket, null, "cancelled");
+          var ledger = db.one("model-budget", "buyer_chat", ticket.s("day"));
+          assertEquals(0, ledger.n("held"));
+          assertEquals(ticket.n("reserved"), ledger.n("used"));
+          assertEquals(ticket.n("reserved"), ledger.n("unknown"));
+          assertTrue(db.list("model-hold", "platform").isEmpty());
+          assertEquals(1, db.list("model-call", "buyer_chat").size());
+          assertEquals(
+              "interrupted", db.one("model-call", "buyer_chat", ticket.s("id")).s("outcome"));
+        } finally {
+          assistants.stop();
+        }
+      }
+    }
+  }
+
+  @Test
   void readinessRequiresTheTransactionalDatabaseToBeInitialized() {
     var source =
         new org.springframework.jdbc.datasource.DriverManagerDataSource(
