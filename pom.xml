@@ -11,6 +11,6 @@
     <dependency><groupId>io.agentscope</groupId><artifactId>agentscope</artifactId><version>1.0.12</version></dependency>
     <dependency><groupId>org.springframework.boot</groupId><artifactId>spring-boot-starter-test</artifactId><scope>test</scope></dependency>
   </dependencies>
-  <build><resources><resource><directory>src/main/resources</directory></resource><resource><directory>web/mock-server/data</directory><includes><include>catalog*.json</include></includes><targetPath>catalog</targetPath></resource></resources>
+  <build>
     <plugins><plugin><groupId>org.springframework.boot</groupId><artifactId>spring-boot-maven-plugin</artifactId></plugin></plugins></build>
 </project>

@@ -22,9 +22,9 @@ interface RawProduct {
 
 interface RawShop { id: string; name: string; wordmark: string; intro: string }
 
-const raw = JSON.parse(readFileSync(new URL('../../data/catalog.json', import.meta.url), 'utf8')) as { notice: string; categories: { id: string; name: string; tagline: string }[]; shops: RawShop[]; products: RawProduct[] }
+const raw = JSON.parse(readFileSync(new URL('../../../../src/main/resources/catalog/catalog.json', import.meta.url), 'utf8')) as { notice: string; categories: { id: string; name: string; tagline: string }[]; shops: RawShop[]; products: RawProduct[] }
 /** 扩充目录：译自外文数据集的导入商品，暂无实拍图（scripts/build_import.py 生成）。 */
-const imported = JSON.parse(readFileSync(new URL('../../data/catalog-import.json', import.meta.url), 'utf8')) as { notice: string; shops: RawShop[]; products: RawProduct[] }
+const imported = JSON.parse(readFileSync(new URL('../../../../src/main/resources/catalog/catalog-import.json', import.meta.url), 'utf8')) as { notice: string; shops: RawShop[]; products: RawProduct[] }
 
 const importedIds = new Set(imported.products.map((p) => p.id))
 

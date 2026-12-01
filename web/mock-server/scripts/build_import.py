@@ -6,7 +6,7 @@ from select_import import select_candidates
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SRC = ROOT / "data" / "catalog-esci-v2.jsonl.gz"
 ZH = pathlib.Path(__file__).parent / "data" / "import-zh"
-OUT = pathlib.Path(__file__).resolve().parents[1] / "data" / "catalog-import.json"
+OUT = ROOT / "src" / "main" / "resources" / "catalog" / "catalog-import.json"
 DRAFT_OUT = ROOT / "web" / ".artifacts" / "catalog-import.draft.json"
 BRAND_NAMES = json.loads((pathlib.Path(__file__).parent / "data" / "brand-names.json").read_text())
 KANA = re.compile(r"[\u3040-\u30ff]")

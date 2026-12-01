@@ -2,10 +2,11 @@ package cartpilot;
 
 import static cartpilot.Doc.*;
 
-import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -157,7 +158,7 @@ class MerchantEvents {
         });
   }
 
-  @PreDestroy
+  @EventListener(ContextClosedEvent.class)
   void close() {
     feeds.values().forEach(group -> group.forEach(f -> f.emitter.complete()));
     feeds.clear();

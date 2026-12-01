@@ -36,3 +36,9 @@
 ## 独立 MySQL 与本轮覆盖
 
 Java 打包与 H2 验收累计 16 个用例通过。更新后的网关对照同时检查字面路径与标识符参数，记录买家 98/98、商家 78/94、运营 35/100。每个覆盖数字指 Spring 路由匹配，业务断言见 `PlatformTest`。商家文案补全经 MySQL 8.4.6 和 H2 复核。原始执行及复现步骤分别见[数据库验收](数据库与恢复验收.md)、[目录与库存](目录与库存查询.md)与[商品审核](商品审核与智能补全.md)。
+
+## 商品种子与通知连接关闭
+
+目录种子已移到 `src/main/resources/catalog`。Maven 按标准资源路径打进 Java 包，API 镜像只需复制 `pom.xml` 和 `src`。前端开发模拟服务及两份离线目录生成脚本共用该位置，数据卡已更新。三端类型检查和 112 个前端用例通过。[前端测试记录](../../../eval/verification/seed-move-front-tests.log) · [Java 清理构建记录](../../../eval/verification/java-owned-catalog.log)
+
+服务收到 Spring 上下文关闭事件后即结束买家及商家通知连接。完整回归此前因通知连接等待到服务器停机宽限期，总用时 45.6 秒。调整后同组 31 个用例通过，总用时 15.3 秒。[通知连接关闭复测](../../../eval/verification/graceful-notification-stop.log)

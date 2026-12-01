@@ -4,8 +4,8 @@
 
 当前 Web 模拟网关维护本地生成的商品目录：
 
-- `web/mock-server/data/catalog.json` 来自 `data/catalog-demo.jsonl.gz`，由 [build_catalog.py](../../web/mock-server/scripts/build_catalog.py) 和图片注册表生成。
-- `web/mock-server/data/catalog-import.json` 来自 `data/catalog-esci-v2.jsonl.gz` 及已整理的中文翻译缓存，由 [build_import.py](../../web/mock-server/scripts/build_import.py) 生成。
+- `src/main/resources/catalog/catalog.json` 来自 `data/catalog-demo.jsonl.gz`，由 [build_catalog.py](../../web/mock-server/scripts/build_catalog.py) 和图片注册表生成。
+- `src/main/resources/catalog/catalog-import.json` 来自 `data/catalog-esci-v2.jsonl.gz` 及已整理的中文翻译缓存，由 [build_import.py](../../web/mock-server/scripts/build_import.py) 生成。
 - `data/catalog-v1.jsonl` 至 `data/catalog-v3.jsonl`、ESCI 各版目录及 `data/esci/` 是商品源数据和加工资料。目录中的价格、库存、店铺、运费和销售指标用于开发与测试。
 
 Go 业务运行从 MySQL 商品服务及 Elasticsearch 增量索引提供权威业务读写，数据库通过部署流程初始化。三端模拟网关用于独立前端开发。

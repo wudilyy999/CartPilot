@@ -2,11 +2,12 @@ package cartpilot;
 
 import static cartpilot.Doc.*;
 
-import jakarta.annotation.PreDestroy;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.*;
 import java.util.concurrent.*;
+import org.springframework.context.event.ContextClosedEvent;
+import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
@@ -114,7 +115,7 @@ class NotificationStream {
         });
   }
 
-  @PreDestroy
+  @EventListener(ContextClosedEvent.class)
   void close() {
     subscribers.values().forEach(group -> group.forEach(s -> s.emitter.complete()));
     subscribers.clear();

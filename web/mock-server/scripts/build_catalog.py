@@ -3,8 +3,8 @@ import gzip, json, re, sys, collections, pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parents[3]
 SRC = ROOT / "data" / "catalog-demo.jsonl.gz"
-OUT = pathlib.Path(__file__).resolve().parents[1] / "data" / "catalog.json"
-PRODUCT_IMAGES = json.loads((OUT.parent / "product-images.json").read_text())["products"]
+OUT = ROOT / "src" / "main" / "resources" / "catalog" / "catalog.json"
+PRODUCT_IMAGES = json.loads((pathlib.Path(__file__).resolve().parents[1] / "data" / "product-images.json").read_text())["products"]
 RATE = {"CNY": 1.0, "USD": 7.2, "EUR": 7.8, "JPY": 0.048, "SGD": 5.4}
 
 CATEGORIES = [
