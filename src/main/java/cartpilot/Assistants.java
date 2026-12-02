@@ -664,6 +664,13 @@ public class Assistants {
       return json(p);
     }
 
+    @Tool(description = "试算当前买家购买指定 SKU 的券后商品金额、运费和应付金额，单位均为分。只读取价格和可用优惠。")
+    public Map<String, Object> quote_price(
+        @ToolParam(name = "sku_id", description = "商品规格 ID") String sku,
+        @ToolParam(name = "quantity", description = "1 至 99 件") int quantity) {
+      return t.quote(who, d("items", List.of(d("sku_id", sku, "quantity", quantity))));
+    }
+
     @Tool(description = "查询当前买家的购物车")
     public String read_cart() {
       return json(t.cart(who));

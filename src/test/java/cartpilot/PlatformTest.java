@@ -89,6 +89,32 @@ class PlatformTest {
                             "propose_cart",
                             "arguments",
                             json(d("sku_id", "P1001-S1", "quantity", 1))))));
+          if (json(req.get("messages")).contains("购物算价样本")) {
+            if (!result) {
+              m.put(
+                  "tool_calls",
+                  List.of(
+                      d(
+                          "id",
+                          "quote-example",
+                          "type",
+                          "function",
+                          "function",
+                          d(
+                              "name",
+                              "quote_price",
+                              "arguments",
+                              json(d("sku_id", "P1001-S1", "quantity", 1))))));
+            } else {
+              var output =
+                  req.rows("messages").stream()
+                      .filter(row -> row.s("role").equals("tool"))
+                      .findFirst()
+                      .orElseThrow()
+                      .s("content");
+              m = d("role", "assistant", "content", "试算结果 " + output);
+            }
+          }
           if (!result && json(req.get("messages")).contains("我偏好无糖饮品")) {
             m.put(
                 "tool_calls",
@@ -354,6 +380,67 @@ class PlatformTest {
     assertEquals(404, call("GET", getProposal, other, null, id()).getStatusCode().value());
     assertEquals(1, ok("GET", "/cart/count", t, null).n("count"));
     assertEquals(409, call("POST", path, t, decision, id()).getStatusCode().value());
+  }
+
+  @Test
+  void buyerAssistantReadsTheSameWalletQuoteWithoutCreatingACheckout() {
+    String buyer = login("13900001839"), shop = "s-voyage";
+    var template =
+        roleOk(
+            "merchant",
+            "POST",
+            "/coupons/templates",
+            auth.token("merchant", shop).s("access_token"),
+            d(
+                "title",
+                "算价样本券",
+                "kind",
+                "full_reduction",
+                "value",
+                17,
+                "threshold_cents",
+                18,
+                "total",
+                3,
+                "per_user_limit",
+                1,
+                "valid_from",
+                Instant.now().minusSeconds(90).toString(),
+                "valid_to",
+                Instant.now().plusSeconds(600).toString()));
+    ok("POST", "/coupons/" + template.s("id") + "/claims", buyer, d());
+    var expected =
+        ok(
+            "POST",
+            "/pricing/quote",
+            buyer,
+            d("items", List.of(d("sku_id", "P1001-S1", "quantity", 1))));
+    var cid = ok("POST", "/agent/conversations", buyer, d()).s("id");
+    var run =
+        ok(
+            "POST",
+            "/agent/conversations/" + cid + "/runs",
+            buyer,
+            d("text", "购物算价样本：旅行三件套买一件券后多少分？"));
+    var headers = new HttpHeaders();
+    headers.setBearerAuth(buyer);
+    var events =
+        http.exchange(
+            "/api/buyer/v1/agent/runs/" + run.s("run_id") + "/events",
+            HttpMethod.GET,
+            new HttpEntity<>(headers),
+            String.class);
+    assertTrue(events.getBody().contains("quote_price"));
+    var answer = ok("GET", "/agent/conversations/" + cid, buyer, null).rows("messages").getLast();
+    assertEquals("succeeded", answer.s("run_status"));
+    assertTrue(
+        answer.s("content").contains("\"after_coupon_cents\":" + expected.n("after_coupon_cents")),
+        answer::toString);
+    assertEquals(17, expected.obj("price").n("shop_discount_cents"));
+    String owner = auth.sessions.access("buyer", buyer).s("owner");
+    for (String kind : List.of("checkout", "order", "cart", "proposal"))
+      assertTrue(db.list(kind, owner).isEmpty());
+    assertEquals("unused", db.list("coupon", owner).getFirst().s("status"));
   }
 
   @Test
