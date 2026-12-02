@@ -41,6 +41,8 @@ pnpm dev
 
 要在浏览器演示 AgentScope 工具调用，可在构建后执行 `node web/e2e/java-platform.mjs --agent`。该流程在本机启动协议夹具，通过页面保存和删除偏好，并在两个标签页中核对加购提案获批前后的购物车。
 
+Windows PowerShell 可执行 `./scripts/verify/package.ps1` 导出当前 Git 提交，在独立目录完成 Maven 验收，并将源码包、可运行 JAR 和测试摘要写入 `target/distribution`。本机已有 Maven 依赖缓存时可追加 `-Offline`。
+
 ## 本地复核
 
 | 场景 | 复核方式 | 本次结果 |
