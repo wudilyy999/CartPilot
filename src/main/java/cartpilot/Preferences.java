@@ -77,7 +77,7 @@ public class Preferences {
     }
 
     @Tool(description = "仅在买家或商家明确要求记住购物或经营偏好时保存本轮原话。勿保存身份、联系方式、地址或支付信息。")
-    public String remember_preference(
+    public Map<String, Object> remember_preference(
         @ToolParam(name = "quote", description = "本轮用户原话中的完整偏好，2 至 160 字") String quote) {
       String content = quote == null ? "" : quote.strip();
       if (content.length() < 2 || content.length() > 160) throw Fault.bad("quote");
@@ -97,25 +97,24 @@ public class Preferences {
             if (!authorized(text, content)) throw Fault.bad("需要本轮用户明确授权的偏好原话");
             var all = newest(owner, 50);
             var same = all.stream().filter(p -> p.s("content").equals(content)).findFirst();
-            if (same.isPresent()) return json(same.get());
+            if (same.isPresent()) return same.get();
             if (all.size() >= 50) throw Fault.conflict("偏好记录已满");
             String id = id();
-            return json(
-                db.put(
-                    "preference",
-                    owner,
+            return db.put(
+                "preference",
+                owner,
+                id,
+                d(
+                    "id",
                     id,
-                    d(
-                        "id",
-                        id,
-                        "content",
-                        content,
-                        "created_at",
-                        now(),
-                        "conversation_id",
-                        run.s("conversation_id"),
-                        "source_message_id",
-                        run.s("user_message_id"))));
+                    "content",
+                    content,
+                    "created_at",
+                    now(),
+                    "conversation_id",
+                    run.s("conversation_id"),
+                    "source_message_id",
+                    run.s("user_message_id")));
           });
     }
   }

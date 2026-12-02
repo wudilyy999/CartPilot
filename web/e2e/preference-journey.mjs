@@ -22,6 +22,18 @@ export async function startPreferenceFixture() {
       assert.ok(cart || JSON.stringify(prompt).includes(quote))
       const tool = cart ? 'propose_cart' : 'remember_preference'
       const args = cart ? {sku_id:'P1001-S1',quantity:1} : {quote}
+      if (finished) {
+        const data = JSON.parse(lastMessage.content)
+        assert.equal(typeof data, 'object', `${tool} 应返回一次解码即可读取的对象`)
+        if (cart) {
+          assert.equal(data.kind, 'cart_changes')
+          assert.equal(data.status, 'pending')
+          assert.equal(data.amount, 1)
+        } else {
+          assert.equal(data.content, quote)
+          assert.ok(data.source_message_id)
+        }
+      }
       const message = finished ? {role:'assistant',content:cart ? '加购提案已生成，请核对。' : '已保存无糖饮品偏好。'} : {
         role:'assistant', content:null,
         tool_calls:[{id:'call1', type:'function', function:{name:tool,arguments:JSON.stringify(args)}}],

@@ -555,13 +555,15 @@ public class Assistants {
     }
 
     @Tool(description = "搜索真实商品，返回价格（分）和商品 ID")
-    public String search_products(@ToolParam(name = "query", description = "搜索关键词") String query) {
-      return json(c.search(Map.of("q", query, "page_size", "5")).get("items"));
+    public List<Doc> search_products(
+        @ToolParam(name = "query", description = "搜索关键词") String query) {
+      return c.search(Map.of("q", query, "page_size", "5")).rows("items");
     }
 
     @Tool(description = "按商品 ID 查询规格、SKU、售价和可用库存")
-    public String product_detail(@ToolParam(name = "id", description = "商品 ID") String id) {
-      return json(c.detail(id));
+    public Map<String, Object> product_detail(
+        @ToolParam(name = "id", description = "商品 ID") String id) {
+      return c.detail(id);
     }
   }
 
@@ -581,22 +583,22 @@ public class Assistants {
     }
 
     @Tool(description = "查当前用户可领取的优惠券")
-    public String list_coupons() {
-      return json(t.marketing.center(""));
+    public Map<String, Object> list_coupons() {
+      return t.marketing.center("");
     }
 
     @Tool(description = "生成领券提案，批准后才领券")
-    public String propose_coupon(
+    public Map<String, Object> propose_coupon(
         @ToolParam(name = "template_id", description = "券模板 ID") String template) {
       var coupon = t.db.one("template", "platform", template);
       if (!t.marketing.active(coupon)) throw Fault.conflict("券已失效");
       var p = draft(cid, "coupon_claims", template, 1, "领取优惠券", coupon.s("title"));
       drafts.add(p);
-      return json(p);
+      return p;
     }
 
     @Tool(description = "预览购物车中勾选商品的结算。用户确认只创建结算会话")
-    public String propose_checkout() {
+    public Map<String, Object> propose_checkout() {
       var rows =
           t.cartLines(who).stream().filter(l -> Boolean.TRUE.equals(l.get("selected"))).toList();
       if (rows.isEmpty()) throw Fault.bad("购物车为空");
@@ -604,16 +606,17 @@ public class Assistants {
           draft(cid, "checkout", "cart", t.total(rows), "创建结算会话", "当前商品合计 " + t.total(rows) + " 分")
               .with("snapshot", rows);
       drafts.add(p);
-      return json(p);
+      return p;
     }
 
     @Tool(description = "核对当前买家订单行的可售后金额、数量和类型")
-    public String aftersale_eligibility(@ToolParam(name = "order_item_id") String line) {
-      return json(returns.eligibility(who, line));
+    public Map<String, Object> aftersale_eligibility(
+        @ToolParam(name = "order_item_id") String line) {
+      return returns.eligibility(who, line);
     }
 
     @Tool(description = "生成售后申请，供用户确认")
-    public String propose_aftersale(
+    public Map<String, Object> propose_aftersale(
         @ToolParam(name = "order_item_id") String line,
         @ToolParam(name = "type") String type,
         @ToolParam(name = "quantity") int qty,
@@ -647,11 +650,11 @@ public class Assistants {
                       "reason",
                       reason));
       drafts.add(p);
-      return json(p);
+      return p;
     }
 
     @Tool(description = "生成到货或降价提醒提案。价格单位为分")
-    public String propose_reminder(
+    public Map<String, Object> propose_reminder(
         @ToolParam(name = "sku_id") String sku,
         @ToolParam(name = "kind", description = "restock 或 price_drop") String kind,
         @ToolParam(name = "threshold_cents") int limit) {
@@ -661,7 +664,7 @@ public class Assistants {
       String rule = kind.equals("restock") ? "到货时通知" : "价格不高于 " + limit + " 分时通知";
       var p = draft(cid, "automation", stock.s("id"), limit, "商品提醒", rule).with("rule", kind);
       drafts.add(p);
-      return json(p);
+      return p;
     }
 
     @Tool(description = "试算当前买家购买指定 SKU 的券后商品金额、运费和应付金额，单位均为分。只读取价格和可用优惠。")
@@ -672,25 +675,26 @@ public class Assistants {
     }
 
     @Tool(description = "查询当前买家的购物车")
-    public String read_cart() {
-      return json(t.cart(who));
+    public Map<String, Object> read_cart() {
+      return t.cart(who);
     }
 
     @Tool(description = "查询当前买家自己的订单状态")
-    public String order_status(@ToolParam(name = "order_no", description = "订单号") String no) {
+    public Map<String, Object> order_status(
+        @ToolParam(name = "order_no", description = "订单号") String no) {
       var o = t.one(who, no);
-      return json(d("order_no", no, "status", o.s("status"), "pay_cents", o.n("pay_cents")));
+      return d("order_no", no, "status", o.s("status"), "pay_cents", o.n("pay_cents"));
     }
 
     @Tool(description = "生成加购预览，需要人工批准")
-    public String propose_cart(
+    public Map<String, Object> propose_cart(
         @ToolParam(name = "sku_id", description = "SKU ID") String sku,
         @ToolParam(name = "quantity", description = "新增件数") int qty) {
       var l = t.line(sku, qty, true);
       if (qty > l.n("max_quantity")) throw Fault.conflict("库存不足");
       var p = draft(cid, "cart_changes", sku, qty, "加入购物车", l.s("title") + " × " + qty);
       drafts.add(p);
-      return json(p);
+      return p;
     }
   }
 
@@ -707,7 +711,7 @@ public class Assistants {
     }
 
     @Tool(description = "预览本店 SKU 改价，批准后才生效")
-    public String propose_price(
+    public Map<String, Object> propose_price(
         @ToolParam(name = "sku_id") String sku, @ToolParam(name = "price_cents") int price) {
       var row = c.sku(sku);
       var product = c.product(row.s("product_id"));
@@ -727,11 +731,11 @@ public class Assistants {
                   "product_version_at_preview",
                   ProductManagement.version(product));
       drafts.add(p);
-      return json(p);
+      return p;
     }
 
     @Tool(description = "建议调整本店库存，确认前不写库存")
-    public String propose_inventory(
+    public Map<String, Object> propose_inventory(
         @ToolParam(name = "sku_id", description = "SKU ID") String sku,
         @ToolParam(name = "delta", description = "增减数量") int delta) {
       var s = c.sku(sku);
@@ -742,7 +746,7 @@ public class Assistants {
           draft(cid, "inventory_adjustments", sku, delta, "调整库存", "库存变化 " + delta)
               .with("before_stock", s.n("stock"));
       drafts.add(p);
-      return json(p);
+      return p;
     }
   }
 
