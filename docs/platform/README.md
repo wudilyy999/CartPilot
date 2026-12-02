@@ -1,6 +1,6 @@
 # Voyacart 多商家电商平台设计
 
-本目录始于 2026-11-13 的设计，Go 服务、三个网关和三端前端现已在仓库实现。各项能力的代码版本、真实联调、模拟渠道和待验收项见[改动记录](../改动记录/README.md)。
+本目录保存上游 Voyacart 的 Go 微服务设计，固定版本为 [8fea70c](https://github.com/Zesadv7/voyacart-agent/tree/8fea70cfde094c29b122e52ae2bcb98c5b98cd71)。CartPilot 当前由 Java 21、Spring Boot 和 AgentScope Java 实现，运行方式见[项目首页](../../README.md)，迁移取舍和验收见[改动记录](../改动记录/2026-12-02/README.md)。文中的 Go 服务、Kitex、RocketMQ 及服务路径用于对照原设计。
 
 ## 一句话定位
 
