@@ -201,13 +201,26 @@ class Marketing {
         : Math.min(sum, t.n("value"));
   }
 
+  Doc initialPrice(String owner, Doc session) {
+    var wallet = db.list("coupon", owner);
+    var baseline = price(session, d(), wallet);
+    if (wallet.isEmpty()) return baseline;
+    var plan =
+        CouponSelection.choose(
+            baseline.rows("shops"), baseline.obj("price").n("items_cents"), wallet, 20000);
+    return price(session, plan, wallet).with("coupon_search_complete", plan.get("search_complete"));
+  }
+
   Doc price(String owner, Doc session, Doc patch) {
+    return price(session, patch, db.list("coupon", owner));
+  }
+
+  private Doc price(Doc session, Doc patch, List<Doc> wallet) {
     var ss = session.rows("shops");
     var choices = patch.containsKey("shop_coupons") ? patch.obj("shop_coupons") : d();
     var remarks = patch.containsKey("remarks") ? patch.obj("remarks") : d();
     int off = 0;
     int freight = 0;
-    var wallet = db.list("coupon", owner);
     var scopes = new HashMap<String, List<?>>();
     for (var g : ss) {
       int fee = shipping.fee(g, session.obj("address"));
@@ -340,7 +353,7 @@ class Marketing {
     return total == 0 ? 0 : (int) ((long) remaining * part / total);
   }
 
-  int platformReduction(Doc coupon, int base, int shops) {
+  static int platformReduction(Doc coupon, int base, int shops) {
     var t = coupon.obj("template");
     if (!t.s("issuer").equals("platform")
         || !coupon.s("status").equals("unused")

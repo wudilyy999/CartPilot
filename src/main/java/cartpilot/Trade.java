@@ -307,11 +307,12 @@ class Trade {
   }
 
   @PostMapping("/pricing/quote")
-  Doc quote(@RequestBody Doc b) {
+  Doc quote(@RequestAttribute String owner, @RequestBody Doc b) {
     var lines = requested(b);
     checkAvailability(lines);
-    var p = price(lines);
-    return d("price", p, "after_coupon_cents", p.n("payable_cents"));
+    var quoted = marketing.initialPrice(owner, d("shops", groups(lines), "price", price(lines)));
+    var p = quoted.obj("price");
+    return d("price", p, "after_coupon_cents", p.n("payable_cents") - p.n("shipping_cents"));
   }
 
   @PostMapping("/checkout/sessions")
@@ -357,7 +358,7 @@ class Trade {
               .filter(a -> Boolean.TRUE.equals(a.get("is_default")))
               .findFirst()
               .ifPresent(a -> attachAddress(owner, session, a));
-          return db.put("checkout", owner, id, marketing.price(owner, session, d()));
+          return db.put("checkout", owner, id, marketing.initialPrice(owner, session));
         });
   }
 

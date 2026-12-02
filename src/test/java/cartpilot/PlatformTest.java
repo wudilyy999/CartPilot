@@ -1919,6 +1919,54 @@ class PlatformTest {
   }
 
   @Test
+  void quoteAndCheckoutChooseTheBetterCouponCombinationAndHonorAnExplicitOptOut() {
+    String buyer = login("13900001838"), shop = "s-voyage", sku = "P1001-S1";
+    String owner = auth.sessions.access("buyer", buyer).s("owner");
+    int gross = catalog.sku(sku).n("price_cents");
+    var body =
+        d(
+            "title",
+            "自动选券验收",
+            "kind",
+            "full_reduction",
+            "threshold_cents",
+            gross,
+            "value",
+            10,
+            "total",
+            5,
+            "per_user_limit",
+            1,
+            "valid_from",
+            Instant.now().minusSeconds(60).toString(),
+            "valid_to",
+            Instant.now().plusSeconds(600).toString());
+    String merchant = auth.token("merchant", shop).s("access_token"),
+        admin = auth.token("admin", "ops").s("access_token");
+    var shopTemplate = roleOk("merchant", "POST", "/coupons/templates", merchant, body);
+    ok("POST", "/coupons/" + shopTemplate.s("id") + "/claims", buyer, d());
+    var platform = roleOk("admin", "POST", "/campaigns/coupons", admin, body.with("value", 100));
+    roleOk("admin", "POST", "/campaigns/coupons/" + platform.s("id") + "/activate", admin, d());
+    var coupon = ok("POST", "/coupons/" + platform.s("id") + "/claims", buyer, d());
+    var cart = d("source", "buy_now", "items", List.of(d("sku_id", sku, "quantity", 1)));
+    var quote = ok("POST", "/pricing/quote", buyer, cart);
+    assertEquals(gross - 100, quote.n("after_coupon_cents"));
+    assertTrue(db.list("checkout", owner).isEmpty());
+    var checkout = ok("POST", "/checkout/sessions", buyer, cart);
+    assertEquals(100, checkout.obj("price").n("platform_discount_cents"));
+    assertEquals(0, checkout.obj("price").n("shop_discount_cents"));
+    assertEquals(coupon.s("id"), checkout.s("selected_platform_coupon_id"));
+    String path = "/checkout/sessions/" + checkout.s("id");
+    var declined =
+        ok("PATCH", path, buyer, d("version", checkout.s("version"), "platform_coupon_id", null));
+    assertEquals(gross, declined.obj("price").n("payable_cents"));
+    var remarked =
+        ok("PATCH", path, buyer, d("version", declined.s("version"), "remarks", d(shop, "请打包")));
+    assertEquals(gross, remarked.obj("price").n("payable_cents"));
+    assertTrue(db.list("coupon", owner).stream().allMatch(c -> c.s("status").equals("unused")));
+  }
+
+  @Test
   void fullValuePlatformCouponLeavesOneCentPerShopAndLocksTheSameDiscount() {
     String buyer = login("13900001836"), admin = auth.token("admin", "ops").s("access_token");
     var selected = new LinkedHashMap<String, Doc>();
