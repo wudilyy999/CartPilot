@@ -222,10 +222,8 @@ public class Assistants {
       @RequestAttribute String sid,
       @RequestHeader("Idempotency-Key") String requestKey) {
     String text = b.need("text");
-    AiSwitches.requireEnabled(db, side + "_chat");
-    if (!enabled()) throw new Fault(503, "LLM_UNAVAILABLE", "请配置模型");
     String rid = id(), mid = id(), uid = id();
-    if (!capacity.tryAcquire()) throw new Fault(429, "AGENT_BUSY", "助手正在忙");
+    var acquired = new java.util.concurrent.atomic.AtomicBoolean();
     try {
       var res =
           db.once(
@@ -236,6 +234,10 @@ public class Assistants {
               () -> {
                 var c = conversation(owner, cid);
                 if (c.containsKey("active_run_id")) throw Fault.conflict("会话已有运行");
+                AiSwitches.requireEnabled(db, side + "_chat");
+                if (!enabled()) throw new Fault(503, "LLM_UNAVAILABLE", "请配置模型");
+                if (!capacity.tryAcquire()) throw new Fault(429, "AGENT_BUSY", "助手正在忙");
+                acquired.set(true);
                 var msgs = c.rows("messages");
                 msgs.add(d("id", uid, "role", "user", "content", text, "created_at", now()));
                 db.put(
@@ -287,10 +289,9 @@ public class Assistants {
                 return d("run_id", rid, "message_id", mid, "user_message_id", uid);
               });
       if (res.s("run_id").equals(rid)) workers.execute(() -> execute(owner, side, cid, rid));
-      else capacity.release();
       return res;
     } catch (RuntimeException e) {
-      capacity.release();
+      if (acquired.get()) capacity.release();
       throw e;
     }
   }

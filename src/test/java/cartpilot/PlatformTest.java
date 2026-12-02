@@ -31,6 +31,7 @@ class PlatformTest {
   static final AtomicInteger modelCalls = new AtomicInteger(),
       failedProviderCalls = new AtomicInteger();
   static HttpServer provider;
+  static volatile CountDownLatch retryGate;
 
   @DynamicPropertySource
   static void config(DynamicPropertyRegistry r) throws Exception {
@@ -56,6 +57,15 @@ class PlatformTest {
                   new String(
                       x.getRequestBody().readAllBytes(), java.nio.charset.StandardCharsets.UTF_8));
           modelCalls.incrementAndGet();
+          var gate = retryGate;
+          if (gate != null && json(req.get("messages")).contains("满载重试样本")) {
+            try {
+              if (!gate.await(12, TimeUnit.SECONDS)) throw new java.io.IOException("验收等待超时");
+            } catch (InterruptedException ex) {
+              Thread.currentThread().interrupt();
+              throw new java.io.IOException(ex);
+            }
+          }
           if (req.s("model").equals("unavailable-fixture")) {
             failedProviderCalls.incrementAndGet();
             x.sendResponseHeaders(503, -1);
@@ -344,6 +354,46 @@ class PlatformTest {
     assertEquals(404, call("GET", getProposal, other, null, id()).getStatusCode().value());
     assertEquals(1, ok("GET", "/cart/count", t, null).n("count"));
     assertEquals(409, call("POST", path, t, decision, id()).getStatusCode().value());
+  }
+
+  @Test
+  void acceptedAgentRunsRemainReplayableAtCapacity() throws Exception {
+    String buyer = login("13900001837"), key = id();
+    var body = d("text", "满载重试样本");
+    var paths = new ArrayList<String>();
+    var ids = new ArrayList<String>();
+    retryGate = new CountDownLatch(1);
+    try {
+      for (int i = 0; i < 5; i++) {
+        var cid = ok("POST", "/agent/conversations", buyer, d("title", "并行回合核对")).s("id");
+        paths.add("/agent/conversations/" + cid + "/runs");
+        if (i < 4) {
+          var result = call("POST", paths.get(i), buyer, body, i == 0 ? key : id());
+          assertEquals(202, result.getStatusCode().value());
+          ids.add(result.getBody().s("run_id"));
+        }
+      }
+      assertEquals(429, call("POST", paths.getLast(), buyer, body, id()).getStatusCode().value());
+      var replay = call("POST", paths.getFirst(), buyer, body, key);
+      assertEquals(202, replay.getStatusCode().value());
+      assertEquals(ids.getFirst(), replay.getBody().s("run_id"));
+      assertEquals(
+          409,
+          call("POST", paths.getFirst(), buyer, body.with("text", "换一条消息"), key)
+              .getStatusCode()
+              .value());
+    } finally {
+      retryGate.countDown();
+      retryGate = null;
+      for (String run : ids) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(12);
+        while (ok("GET", "/agent/runs/" + run, buyer, null).s("status").equals("running")
+            && System.nanoTime() < deadline) Thread.sleep(20);
+      }
+    }
+    var owner = auth.sessions.access("buyer", buyer).s("owner");
+    assertEquals(4, db.list("run", owner).size());
+    assertEquals(4, db.list("proposal", owner).size());
   }
 
   @Test
