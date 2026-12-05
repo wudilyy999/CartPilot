@@ -120,6 +120,9 @@ class CapacityReportTest {
                 "test-commit",
                 "backend_separate_process",
                 true)));
+    Files.writeString(
+        directory.resolve("execution-status.json"),
+        json(d("state", "passed", "driver_exit_code", 0)));
     Files.writeString(directory.resolve("status.json"), json(status));
     Files.writeString(
         directory.resolve("plan.json"),
@@ -157,5 +160,35 @@ class CapacityReportTest {
     Files.writeString(directory.resolve("requests.csv"), requests);
     Files.delete(audit);
     assertThrows(java.io.IOException.class, () -> CapacityReport.verify(directory));
+  }
+
+  @Test
+  void meterDoesNotRetainBusinessBodies() {
+    var meter = new Capacity.Meter();
+    meter.enter();
+    var result = new Capacity.Reply(200, "OK", d("private_body", "synthetic"), 0, 10);
+    meter.leave(result);
+    assertTrue(meter.samples.peek().body().isEmpty());
+    assertEquals("synthetic", result.body().s("private_body"));
+    assertEquals(1, meter.report().n("responses_2xx"));
+  }
+
+  @Test
+  void recordAuditsUseBoundedQueriesRestrictedToTheRequestedBusinessKeys() throws Exception {
+    try (var capacity = new Capacity(directory.resolve("bounded"), 3)) {
+      capacity.sql = org.mockito.Mockito.mock(org.springframework.jdbc.core.JdbcTemplate.class);
+      var keys = new HashSet<String>();
+      for (int i = 0; i < 600; i++) keys.add("key-" + i);
+      capacity.selectedRecords("receipt", keys);
+      var calls = org.mockito.Mockito.mockingDetails(capacity.sql).getInvocations();
+      assertEquals(3, calls.size());
+      for (var call : calls) {
+        assertTrue(call.getArgument(0, String.class).contains("where kind=? and id in ("));
+        var parameters = (Object[]) call.getRawArguments()[2];
+        assertEquals("receipt", parameters[0]);
+        assertTrue(parameters.length <= 257);
+        for (int i = 1; i < parameters.length; i++) assertTrue(keys.contains(parameters[i]));
+      }
+    }
   }
 }

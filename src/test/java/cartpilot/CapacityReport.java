@@ -187,6 +187,10 @@ public final class CapacityReport {
   }
 
   static Doc verify(Path dir) throws Exception {
+    var execution = parse(Files.readString(dir.resolve("execution-status.json")));
+    check(
+        execution.s("state").equals("passed") && execution.n("driver_exit_code") == 0,
+        "Java 驱动没有成功退出");
     var status = parse(Files.readString(dir.resolve("status.json")));
     check(status.s("state").equals("passed") && status.s("error").isBlank(), "驱动未通过或缺少终态");
     var environment = parse(Files.readString(dir.resolve("environment.json")));

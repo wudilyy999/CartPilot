@@ -59,12 +59,13 @@
 | 阶段 | 状态与证据 |
 | --- | --- |
 | 业务实现与定向回归 | 14 个库存／物流用例通过：[原始日志](../../../eval/verification/capacity-targeted-tests.log) |
-| H2 原有完整回归 | 扩展 AgentScope 提案后 64 个用例通过：[日志](../../../eval/verification/capacity-full-regression-3.log)；补报告负向用例后 65 项通过：[最终复测](../../../eval/verification/capacity-final-regression-2.log) |
+| H2 原有完整回归 | 扩展 AgentScope 提案后 64 个用例通过：[日志](../../../eval/verification/capacity-full-regression-3.log)；补报告负向用例后 65 项通过：[复测](../../../eval/verification/capacity-final-regression-2.log)；内存修复及分批查询断言后 67 项通过：[最终回归](../../../eval/verification/capacity-memory-regression-3.log) |
 | H2 8／16 买家七场景 | 14 阶段、9,390 请求，驱动和独立复算通过：[原件](../../../eval/verification/capacity-20261205-140417-f2d79e/) |
 | MySQL 8／16 买家七场景 | 14 阶段、5,286 请求，驱动和独立复算通过：[启动日志](../../../eval/verification/capacity-pilot-mysql.log) |
 | 真实浏览器 | 买家明确开启／暂停／恢复，三端订单与结算主路径、58 个页面入口通过：[日志](../../../eval/verification/capacity-browser.log) |
 | 前端 | 全工作区类型检查、三端生产构建、买家 49 个用例通过：[类型](../../../eval/verification/capacity-web-typecheck-2.log)、[测试](../../../eval/verification/capacity-buyer-tests.log)、[构建](../../../eval/verification/capacity-web-build.log) |
-| 500／1000 完整容量验收 | 待冻结源码后执行 H2 与 MySQL 各 14 阶段，结果及原件另行补记 |
+| 内存修复与完整 MySQL 回归 | 67 项 H2 回归、7 阶段分批审计试跑通过；MySQL 39 项完整业务及 14 项物流／库存用例通过：[H2](../../../eval/verification/capacity-memory-regression-3.log)、[试跑](../../../eval/verification/capacity-memory-pilot-3.log)、[MySQL](../../../eval/verification/capacity-mysql-final-regression.log) |
+| 500／1000 完整容量验收 | 首轮驱动内存失败已保留；修复后冻结源码，重新执行 H2 与 MySQL 各 14 阶段，结果及原件另行补记 |
 
 ### 失败与复测
 
@@ -72,6 +73,8 @@
 2. 初次 MySQL 将最小物流夹具与完整系统放在同一数据库，导致订单投影与运营账号用例受不完整合成订单影响；拆分迁移夹具专用库后 52 项全部通过，[失败](../../../eval/verification/capacity-mysql-regression.log)、[复测](../../../eval/verification/capacity-mysql-regression-2.log)。
 3. 加强逐条轨迹对账时编译发现循环索引被 lambda 捕获，改为固定本条事件键；保留 [编译日志](../../../eval/verification/capacity-final-regression.log)。
 4. 本机 pnpm 包装器无法启动已安装的 12.11.2，改用该版本原生入口；类型、49 项买家测试、构建和浏览器均已通过，未改依赖版本。
+
+5. 500／1000 完整 H2 首轮在 `cancel-500` 审计期间，驱动 JVM 发生内存耗尽，业务 JVM 正常。此前五个场景通过，60 秒持续负载核对 16,860 个交易，首次明确业务错误为零；没有计为完整通过。[原始运行目录](../../../eval/verification/capacity-20261205-142624-339458/)、[启动与异常日志](../../../eval/verification/capacity-full-h2.log)。原件保留当时的 running 状态，未伪造完整终态。修复统计保留完整 HTTP 回执及全表回执审计的内存负担：统计只保留时延／码，按本轮业务号 256 条分批审计，已完成阶段释放统计与恢复日志，业务配置与应用堆保持不变；后续启动器另写 JVM 退出状态，资源故障也明确失败。
 
 ## 链路口径与启用／回滚
 

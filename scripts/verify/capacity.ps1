@@ -44,7 +44,12 @@ try {
     $env:CARTPILOT_LOAD_DIRTY = $dirty.ToString()
     Write-Output "容量验收目录 $dir"
     & $java -Xmx768m -cp "$classes$([IO.Path]::PathSeparator)$lib/*" cartpilot.Capacity $dir ($Concurrency -join ',') $DurationSeconds $Scenarios $RequestTimeoutSeconds
-    if ($LASTEXITCODE -ne 0) { throw "容量验收失败，见 $dir/status.json" }
+    $exit = $LASTEXITCODE
+    if ($exit -ne 0) {
+      [ordered]@{ state = 'failed'; driver_exit_code = $exit; recorded_at = [DateTimeOffset]::UtcNow.ToString('o'); driver_status_file = 'status.json'; original_status_preserved = $true } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir 'execution-status.json') -Encoding ascii
+      throw "容量验收失败，见 $dir/status.json 和 execution-status.json"
+    }
+    [ordered]@{ state = 'passed'; driver_exit_code = $exit; recorded_at = [DateTimeOffset]::UtcNow.ToString('o') } | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $dir 'execution-status.json') -Encoding ascii
   } finally { $env:CARTPILOT_LOAD_REVISION,$env:CARTPILOT_LOAD_DIRTY = $priorRevision,$priorDirty }
   $status = Get-Content -LiteralPath (Join-Path $dir 'status.json') -Raw | ConvertFrom-Json
   if ($status.state -ne 'passed') { throw '压测驱动没有写入通过终态' }

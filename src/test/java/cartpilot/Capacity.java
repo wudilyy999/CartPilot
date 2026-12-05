@@ -111,7 +111,8 @@ public final class Capacity implements AutoCloseable {
     }
 
     void leave(Reply sample) {
-      samples.add(sample);
+      // 统计只保留时间和结果码，完整业务回执由当前调用者持有。
+      samples.add(new Reply(sample.status, sample.code, d(), sample.start, sample.end));
       active.decrementAndGet();
     }
 
@@ -702,6 +703,25 @@ public final class Capacity implements AutoCloseable {
         "select payload from records where kind=?", (r, i) -> parse(r.getString(1)), kind);
   }
 
+  List<Doc> selectedRecords(String kind, Set<String> ids) {
+    var result = new ArrayList<Doc>();
+    var keys = new ArrayList<>(ids);
+    for (int start = 0; start < keys.size(); start += 256) {
+      var batch = keys.subList(start, Math.min(keys.size(), start + 256));
+      var parameters = new ArrayList<Object>();
+      parameters.add(kind);
+      parameters.addAll(batch);
+      result.addAll(
+          sql.query(
+              "select payload from records where kind=? and id in ("
+                  + String.join(",", Collections.nCopies(batch.size(), "?"))
+                  + ")",
+              (r, i) -> parse(r.getString(1)),
+              parameters.toArray()));
+    }
+    return result;
+  }
+
   Doc one(String kind, String owner, String key) {
     return sql.queryForObject(
         "select payload from records where kind=? and owner=? and id=?",
@@ -816,13 +836,7 @@ public final class Capacity implements AutoCloseable {
     require(result.stream().map(Purchase::trade).distinct().count() == result.size(), "不同键复用了交易号");
     var keys = unique.keySet();
     long actual =
-        sql
-            .query(
-                "select id,payload from records where kind='receipt'",
-                (r, i) -> d("key", r.getString(1), "body", parse(r.getString(2))))
-            .stream()
-            .filter(r -> keys.contains(r.s("key")) && r.obj("body").s("route").equals("order"))
-            .count();
+        selectedRecords("receipt", keys).stream().filter(r -> r.s("route").equals("order")).count();
     require(actual == result.size(), "主库回执数量不符");
     for (var a : attempts)
       if (a.first.ok())
@@ -836,11 +850,16 @@ public final class Capacity implements AutoCloseable {
 
   void auditOrders(List<Purchase> purchases, String expected) throws IOException {
     var trades = new HashMap<String, Doc>();
-    records("trade").forEach(r -> trades.put(r.s("trade_no"), r));
+    selectedRecords("trade", new HashSet<>(purchases.stream().map(Purchase::trade).toList()))
+        .forEach(r -> trades.put(r.s("trade_no"), r));
     var orders = new HashMap<String, Doc>();
-    records("order").forEach(r -> orders.put(r.s("order_no"), r));
+    selectedRecords("order", new HashSet<>(purchases.stream().map(Purchase::order).toList()))
+        .forEach(r -> orders.put(r.s("order_no"), r));
     var ledger = new HashMap<String, List<Doc>>();
-    records("stock-ledger")
+    var ledgerIds = new HashSet<String>();
+    for (var p : purchases)
+      for (String type : List.of("reserve", "release", "paid")) ledgerIds.add(type + "/" + p.trade);
+    selectedRecords("stock-ledger", ledgerIds)
         .forEach(r -> ledger.computeIfAbsent(r.s("biz_no"), k -> new ArrayList<>()).add(r));
     var rows = new ArrayList<String>();
     rows.add(
@@ -968,25 +987,36 @@ public final class Capacity implements AutoCloseable {
         waitProjection(
             new HashSet<>(purchases.stream().map(Purchase::order).toList()),
             Math.min(1800, Math.max(120, pending / 25 + 30)));
+    auditProjection(purchases, "closed");
+    require(
+        records("payment-posting").stream().noneMatch(r -> trades.contains(r.s("trade_no"))),
+        "未付款订单产生支付记账");
+    return window;
+  }
+
+  void auditProjection(List<Purchase> purchases, String expected) {
     var projections = new HashMap<String, Doc>();
-    sql.query(
-        "select order_no,buyer_id,summary_json from order_search",
-        (org.springframework.jdbc.core.RowCallbackHandler)
-            r ->
-                projections.put(
-                    r.getString(1), d("buyer", r.getString(2), "summary", parse(r.getString(3)))));
+    var orderIds = purchases.stream().map(Purchase::order).toList();
+    for (int startIndex = 0; startIndex < orderIds.size(); startIndex += 256) {
+      var batch = orderIds.subList(startIndex, Math.min(orderIds.size(), startIndex + 256));
+      sql.query(
+          "select order_no,buyer_id,summary_json from order_search where order_no in ("
+              + String.join(",", Collections.nCopies(batch.size(), "?"))
+              + ")",
+          (org.springframework.jdbc.core.RowCallbackHandler)
+              r ->
+                  projections.put(
+                      r.getString(1), d("buyer", r.getString(2), "summary", parse(r.getString(3)))),
+          batch.toArray());
+    }
     for (var p : purchases) {
       var view = projections.get(p.order);
       require(
           view != null
               && view.s("buyer").equals(p.buyer.owner)
-              && view.obj("summary").s("status").equals("closed"),
+              && view.obj("summary").s("status").equals(expected),
           "订单投影与主库状态或归属不符");
     }
-    require(
-        records("payment-posting").stream().noneMatch(r -> trades.contains(r.s("trade_no"))),
-        "未付款订单产生支付记账");
-    return window;
   }
 
   long waitProjection(Set<String> orders, int seconds) throws Exception {
@@ -1038,6 +1068,8 @@ public final class Capacity implements AutoCloseable {
     require(!raw.checkError(), "请求原件写入失败");
     Files.writeString(dir.resolve("summary.json"), json(d("run", prefix, "stages", stages)));
     System.out.println("CAPACITY " + json(result));
+    meters.keySet().removeIf(key -> key.startsWith(group));
+    journal.clear();
   }
 
   String databaseVersion() throws Exception {
@@ -1556,7 +1588,10 @@ public final class Capacity implements AutoCloseable {
     var payments = new HashMap<String, Integer>();
     records("payment").forEach(p -> payments.merge(p.s("trade_no"), 1, Integer::sum));
     var ledgers = new HashMap<String, List<Doc>>();
-    records("stock-ledger")
+    var ledgerIds = new HashSet<String>();
+    for (var p : orders)
+      for (String type : List.of("reserve", "paid")) ledgerIds.add(type + "/" + p.trade);
+    selectedRecords("stock-ledger", ledgerIds)
         .forEach(p -> ledgers.computeIfAbsent(p.s("biz_no"), ignored -> new ArrayList<>()).add(p));
     long[] lags = new long[n];
     for (int i = 0; i < n; i++) {
@@ -1638,6 +1673,15 @@ public final class Capacity implements AutoCloseable {
     require(
         records("payment").stream().filter(p -> tradeSet.contains(p.s("trade_no"))).count() == n,
         "支付记录数不符");
+    int pendingProjection =
+        sql.queryForObject(
+            "select count(*) from order_outbox where delivery_state not in ('done','resolved')",
+            Integer.class);
+    projectionWaitMs =
+        waitProjection(
+            new HashSet<>(orders.stream().map(Purchase::order).toList()),
+            Math.min(1800, Math.max(120, pendingProjection / 25 + 30)));
+    auditProjection(orders, "shipped");
     recordStage(
         n,
         window,
@@ -1707,6 +1751,7 @@ public final class Capacity implements AutoCloseable {
       for (int n : sizes)
         for (String scenario : scenarios) {
           stage = scenario + "-" + n;
+          projectionWaitMs = 0;
           state("running", null);
           switch (scenario) {
             case "checkout-soak" -> soak(n, seconds);
