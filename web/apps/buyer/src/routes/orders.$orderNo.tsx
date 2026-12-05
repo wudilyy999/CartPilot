@@ -6,6 +6,7 @@ import { clsx } from 'clsx'
 import { Check, MapPin, Truck } from 'lucide-react'
 import { AssistantInsight } from '../components/AssistantInsight'
 import { Loadable } from '../components/Loadable'
+import { LogisticsFollow } from '../components/LogisticsFollow'
 import { OrderActions } from '../components/OrderActions'
 import { Countdown, PageHeader } from '../components/Page'
 import { client } from '../lib/api'
@@ -14,6 +15,8 @@ import { ORDER_STATUS } from '../lib/labels'
 import type { OrderView } from '../lib/types'
 
 export const Route = createFileRoute('/orders/$orderNo')({ beforeLoad: requireLogin, component: OrderPage })
+
+const LOGISTICS_STATUS: Record<string, string> = { exception: '运输异常', in_transit: '运输中', delivered: '已签收' }
 
 const STEPS = [
   { status: 'pending_payment', label: '已下单' },
@@ -102,14 +105,15 @@ function OrderBody({ order }: { order: OrderView }) {
                 {order.shipment.carrier} · 运单号 {order.shipment.waybill_no}
               </p>
               <ol className="b-track">
-                {order.shipment.events.map((e, i) => (
+                {[...order.shipment.events].sort((a, b) => Date.parse(b.time) - Date.parse(a.time)).map((e, i) => (
                   <li key={`${e.time}-${i}`} className={clsx(i === 0 && 'is-latest')}>
-                    <strong>{e.status}</strong>
+                    <strong>{LOGISTICS_STATUS[e.status] ?? e.status}</strong>
                     <span>{e.description}</span>
                     <span className="b-muted b-small vc-num">{formatTime(e.time)}</span>
                   </li>
                 ))}
               </ol>
+              <LogisticsFollow order={order} />
             </>
           ) : (
             <p className="b-muted">{order.status === 'paid' ? '商家正在备货，发货后这里会显示物流轨迹。' : order.status === 'pending_payment' ? '付款后商家才会发货。' : '没有物流信息。'}</p>

@@ -25,3 +25,11 @@ create table if not exists commerce_deadline (
   due_ms bigint not null, primary key(task_kind,buyer_id,ref_no)
 );
 create index if not exists commerce_due on commerce_deadline(due_ms);
+
+create table if not exists logistics_outbox (
+  event_key varchar(160) primary key, buyer_id varchar(120) not null, order_no varchar(160) not null,
+  delivery_state varchar(20) not null, attempts int not null, created_ms bigint not null,
+  due_ms bigint not null, finished_ms bigint, message_id varchar(64), reason varchar(80)
+);
+create index if not exists logistics_due on logistics_outbox(delivery_state,due_ms);
+create index if not exists records_id on records(kind,id);

@@ -43,12 +43,23 @@ pnpm dev
 
 Windows PowerShell 可执行 `./scripts/verify/package.ps1` 导出当前 Git 提交，在独立目录完成 Maven 验收，并将源码包、可运行 JAR 和测试摘要写入 `target/distribution`。本机已有 Maven 依赖缓存时可追加 `-Offline`。
 
+## 高并发验收
+
+七类 Java 压测入口覆盖持续结算下单、同键重复提交／丢回执、热点／分散库存、秒杀、千笔关单与千条物流异常通知。驱动启动独立业务 JAR，经真实 HTTP 与隔离数据库执行，保留逐请求 CSV、逐交易库存流水和逐条通知审计，并独立复算吞吐、P50／P95／P99、超时和实际在途峰值。
+
+```powershell
+./scripts/verify/capacity.ps1 -Concurrency @(500,1000) -DurationSeconds 60
+./scripts/verify/mysql.ps1 -MySqlHome '本机 MySQL 目录' -Capacity -Concurrency @(500,1000) -DurationSeconds 60
+```
+
+迁移矩阵、失败／复测、资源记录及实测结果见 [Java 高并发完整迁移](docs/改动记录/2026-12-05/Java高并发完整迁移.md)。买家在已发货订单页可明确开启物流异常提醒，也可让 AgentScope 提出待确认的跟进提案；承运商签名配置和死信恢复见 [物流跟进与通知](docs/改动记录/2026-12-05/物流跟进与通知.md)。
+
 ## 本地复核
 
 | 场景 | 复核方式 | 本次结果 |
 | --- | --- | --- |
-| Java 打包与 H2 | 在根目录运行 `./mvnw.cmd verify` | 45 个测试通过，含 SDK、购物和经营流程、路由对照与查询成本 |
-| MySQL 8.4.6 | Windows 执行 `./scripts/verify/mysql.ps1 -MySqlHome '本机已解压的 MySQL 目录'` | 脚本启动独立回环实例、新建测试库、执行 HTTP 业务回归并关闭实例。覆盖员工、文案补全、优惠券、结算和余额核对的 37 个业务用例通过 |
+| Java 打包与 H2 | 在根目录运行 `./mvnw.cmd verify` | 65 个测试通过，含 SDK、购物和经营流程、路由对照与查询成本 |
+| MySQL 8.4.6 | Windows 执行 `./scripts/verify/mysql.ps1 -MySqlHome '本机已解压的 MySQL 目录'` | 脚本启动独立回环实例、新建测试库、执行 HTTP 业务回归并关闭实例。覆盖员工、文案补全、优惠券、结算和余额核对的 38 个业务用例及 14 个物流／库存用例在独立库通过（新增 AgentScope 物流用例后的 MySQL 复测见当日记录） |
 | 三端生产构建联调 | 构建前端及 Java 包后，在 `web/` 执行 `pnpm e2e:java` | Edge 在三端生产构建中完成同一笔订单的购物车下单、模拟支付、商家发货、买家收货及运营查单，另覆盖员工邀请、结算审核、账单核实。加上 `--pages` 可巡检 58 个已登录静态页面入口 |
 
 容器部署也可复核同一笔订单。验收用 Compose 环境和运行步骤见[容器部署与浏览器验收](docs/改动记录/2026-12-02/容器部署与浏览器验收.md)。

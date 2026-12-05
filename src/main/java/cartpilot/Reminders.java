@@ -20,6 +20,8 @@ class Reminders {
   }
 
   Doc enable(String owner, Doc p) {
+    if (p.s("rule").equals("logistics_follow"))
+      return LogisticsEvents.activate(db, owner, p.need("order_no"), p.need("conversation_id"));
     var sku = catalog.sku(p.s("sku_id"));
     var product = catalog.product(sku.s("product_id"));
     String id = id();
@@ -88,7 +90,7 @@ class Reminders {
                   (r, i) -> Map.entry(r.getString(1), parse(r.getString(2))));
           for (var row : rows) {
             var r = row.getValue();
-            if (!r.s("status").equals("active")) continue;
+            if (!r.s("status").equals("active") || r.s("kind").equals("logistics_follow")) continue;
             var sku = catalog.sku(r.s("sku_id"));
             boolean hit =
                 switch (r.s("kind")) {

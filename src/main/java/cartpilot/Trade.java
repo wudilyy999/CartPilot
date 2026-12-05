@@ -434,6 +434,9 @@ class Trade {
                           l.n("price_cents"),
                           l.n("quantity"))
                       != 1) throw Fault.conflict("价格或库存已变更");
+              if (!s.s("source").equals("flash"))
+                StockLedger.append(
+                    db, l.s("sku_id"), trade, "reserve", -l.n("quantity"), l.n("quantity"), 0);
               int gross = total(List.of(l));
               lines.add(
                   l.with(
@@ -597,7 +600,21 @@ class Trade {
         if (no.equals(claim.s("order_no"))) claimed.add(claim.s("order_item_id"));
       for (var line : lines) if (claimed.contains(line.s("id"))) line.put("reviewed", true);
     }
-    return o.with("lines", lines);
+    var result = o.with("lines", lines);
+    db.find("logistics-watch", owner, no)
+        .flatMap(w -> db.find("reminder", owner, w.s("reminder_id")))
+        .ifPresent(
+            r ->
+                result.put(
+                    "logistics_follow",
+                    d(
+                        "id",
+                        r.s("id"),
+                        "status",
+                        r.s("status"),
+                        "trigger_count",
+                        r.n("trigger_count"))));
+    return result;
   }
 
   Doc one(String owner, String no) {
@@ -634,6 +651,9 @@ class Trade {
             MerchantEvents.append(db, o.obj("shop").s("id"), "new_order", o.s("order_no"));
             var lines = o.rows("lines");
             lines.forEach(l -> l.put("refundable", l.n("pay_cents") > 0));
+            for (var line : lines)
+              StockLedger.append(
+                  db, line.s("sku_id"), no, "paid", 0, -line.n("quantity"), line.n("quantity"));
             var timeline = o.rows("timeline");
             timeline.add(d("status", "paid", "time", now()));
             db.put(

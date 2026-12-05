@@ -331,7 +331,8 @@ export interface OrderDetail extends OrderSummary {
   shipped_at?: ISODate
   completed_at?: ISODate
   auto_confirm_at?: ISODate
-  shipment?: { carrier: string; waybill_no: string; events: TrackingEvent[] }
+  shipment?: { carrier: string; waybill_no: string; events: TrackingEvent[]; delivered_at?: ISODate }
+  logistics_follow?: { id: ID; status: 'active' | 'paused' | 'completed'; trigger_count: number }
   timeline: { status: OrderStatus; time: ISODate }[]
 }
 
@@ -771,7 +772,8 @@ export interface MerchantOrderDetail {
   receiver: { name: string; phone_masked: string; address_masked: string }
   remark?: string
   price: PriceBreakdown & { commission_cents: Cents; platform_subsidy_cents: Cents; settle_cents: Cents }
-  shipment?: { carrier: string; waybill_no: string; events: TrackingEvent[] }
+  shipment?: { carrier: string; waybill_no: string; events: TrackingEvent[]; delivered_at?: ISODate }
+  logistics_follow?: { id: ID; status: 'active' | 'paused' | 'completed'; trigger_count: number }
   timeline: { status: OrderStatus; time: ISODate }[]
   created_at: ISODate
 }

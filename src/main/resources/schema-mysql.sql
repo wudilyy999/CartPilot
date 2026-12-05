@@ -29,3 +29,10 @@ create table if not exists commerce_deadline (
   task_kind varchar(12) not null, buyer_id varchar(120) not null, ref_no varchar(160) not null,
   due_ms bigint not null, primary key(task_kind,buyer_id,ref_no), index commerce_due(due_ms)
 ) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_bin;
+
+create table if not exists logistics_outbox (
+  event_key varchar(160) primary key, buyer_id varchar(120) not null, order_no varchar(160) not null,
+  delivery_state varchar(20) not null, attempts int not null, created_ms bigint not null,
+  due_ms bigint not null, finished_ms bigint, message_id varchar(64), reason varchar(80),
+  index logistics_due(delivery_state,due_ms)
+) engine=InnoDB default charset=utf8mb4 collate=utf8mb4_bin;

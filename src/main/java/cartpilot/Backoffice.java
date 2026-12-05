@@ -509,9 +509,9 @@ class Backoffice {
         });
   }
 
-  void notify(String owner, String type, String title, String body, String link) {
+  Doc notify(String owner, String type, String title, String body, String link) {
     var n = id();
-    db.put(
+    return db.put(
         "message",
         owner,
         n,
@@ -628,6 +628,7 @@ class Backoffice {
     if (!order.s("status").equals("shipped") || order.s("aftersale").equals("in_progress"))
       throw Fault.conflict("订单当前不可收货");
     CommerceDeadlines.remove(db, "receipt", owner, order.s("order_no"));
+    LogisticsEvents.completeFollow(db, owner, order.s("order_no"));
     return transition(
         owner, order, "completed", List.of("track", "aftersale", "review", "rebuy", "delete"));
   }
@@ -638,9 +639,13 @@ class Backoffice {
       var o = trade.one(who, brief.s("order_no"));
       for (var l : o.rows("lines"))
         if (l.containsKey("flash_item")) FlashSales.releaseOrder(db, who, l);
-        else
+        else {
           db.sql.update(
               "update inventory set stock=stock+? where sku=?", l.n("quantity"), l.s("sku_id"));
+          StockLedger.append(
+              db, l.s("sku_id"), t.s("trade_no"), "release", l.n("quantity"), -l.n("quantity"), 0);
+        }
+      LogisticsEvents.completeFollow(db, who, o.s("order_no"));
       transition(who, o, "closed", List.of("rebuy", "delete"));
     }
     for (var c : db.list("coupon", who))

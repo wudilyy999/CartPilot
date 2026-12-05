@@ -231,6 +231,8 @@ class FlashSales {
                           i.s("sku_id"),
                           i.n("total"))
                       != 1) throw Fault.conflict("可分配库存不足");
+                  StockLedger.append(
+                      db, i.s("sku_id"), id, "flash_allocate", -i.n("total"), i.n("total"), 0);
                   yield i.with("status", "approved");
                 }
                 case "reject" -> i.with("status", "rejected", "reject_reason", b.need("reason"));
@@ -483,6 +485,15 @@ class FlashSales {
                       "update inventory set stock=stock+? where sku=?",
                       i.n("remaining"),
                       i.s("sku_id"));
+                  if (i.n("remaining") > 0)
+                    StockLedger.append(
+                        db,
+                        i.s("sku_id"),
+                        i.s("id"),
+                        "flash_end",
+                        i.n("remaining"),
+                        -i.n("remaining"),
+                        0);
                   db.put("flash-item", "platform", i.s("id"), i.with("remaining", 0));
                 }
               db.put("flash-session", "platform", s.s("id"), s.with("released", true));
@@ -494,10 +505,18 @@ class FlashSales {
   static void releaseOrder(Store db, String owner, Doc line) {
     var i = db.one("flash-item", "platform", line.s("flash_item"));
     var session = db.one("flash-session", "platform", i.s("session_id"));
-    if (Boolean.TRUE.equals(session.get("released")))
+    if (Boolean.TRUE.equals(session.get("released"))) {
       db.sql.update(
           "update inventory set stock=stock+? where sku=?", line.n("quantity"), line.s("sku_id"));
-    else
+      StockLedger.append(
+          db,
+          line.s("sku_id"),
+          line.s("id"),
+          "flash_release",
+          line.n("quantity"),
+          -line.n("quantity"),
+          0);
+    } else
       db.put(
           "flash-item",
           "platform",

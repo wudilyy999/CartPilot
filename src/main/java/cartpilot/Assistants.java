@@ -667,6 +667,23 @@ public class Assistants {
       return p;
     }
 
+    @Tool(description = "预览跟进当前买家已发货订单的物流异常，必须由用户批准后才开启站内通知；不承诺未发生的物流事实。")
+    public Map<String, Object> propose_logistics_follow(
+        @ToolParam(name = "order_no", description = "当前买家订单号") String no) {
+      var order = LogisticsEvents.eligible(t.db, who, no);
+      var p =
+          draft(
+                  cid,
+                  "automation",
+                  order.rows("lines").getFirst().s("sku_id"),
+                  0,
+                  "开启物流异常提醒",
+                  "物流异常时通知，每天最多 20 条，可随时暂停或删除")
+              .with("rule", "logistics_follow", "order_no", no);
+      drafts.add(p);
+      return p;
+    }
+
     @Tool(description = "试算当前买家购买指定 SKU 的券后商品金额、运费和应付金额，单位均为分。只读取价格和可用优惠。")
     public Map<String, Object> quote_price(
         @ToolParam(name = "sku_id", description = "商品规格 ID") String sku,

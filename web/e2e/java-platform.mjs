@@ -49,7 +49,7 @@ try {
     headless:true,
   })
   const sides=[['buyer','vc.buyer.session.v2',JSON.stringify(buyer),'/p/P1001','/products/P1001','旅行三件套'],['merchant','vc.merchant.token',merchant.session.access_token,'/inventory','/inventory','库存'],['admin','vc.admin.token',admin.access_token,'/','/dashboard/realtime','今日 GMV']]
-  const gatewayEnvironment = { VC_E2E_SPU: 'P1001', buyerPhone: `13953${runNumber}` }
+  const gatewayEnvironment = { VC_E2E_JAVA_LOGISTICS: true, VC_E2E_SPU: 'P1001', buyerPhone: `13953${runNumber}` }
   for (const [side,storedKey,storedValue,route,endpoint,label] of sides) {
     let origin = `http://127.0.0.1:${ports[side]}`
     if (!compose) {

@@ -89,6 +89,29 @@ class PlatformTest {
                             "propose_cart",
                             "arguments",
                             json(d("sku_id", "P1001-S1", "quantity", 1))))));
+          if (!result && json(req.get("messages")).contains("物流跟进验收")) {
+            var text =
+                req.rows("messages").stream()
+                    .filter(row -> row.s("role").equals("user"))
+                    .map(row -> row.s("content"))
+                    .reduce("", (a, b) -> a + " " + b);
+            var order = java.util.regex.Pattern.compile("物流跟进验收 ([A-Za-z0-9-]+)").matcher(text);
+            if (!order.find()) throw new java.io.IOException("missing synthetic order");
+            m.put(
+                "tool_calls",
+                List.of(
+                    d(
+                        "id",
+                        "logistics-follow-test",
+                        "type",
+                        "function",
+                        "function",
+                        d(
+                            "name",
+                            "propose_logistics_follow",
+                            "arguments",
+                            json(d("order_no", order.group(1)))))));
+          }
           if (json(req.get("messages")).contains("购物算价样本")) {
             if (!result) {
               m.put(
@@ -255,6 +278,120 @@ class PlatformTest {
     var s = ok("POST", "/auth/sms-codes", null, d("phone", phone, "scene", "login"));
     return ok("POST", "/auth/sessions", null, d("phone", phone, "sms_code", s.s("dev_code")))
         .s("access_token");
+  }
+
+  @Test
+  void agentScopeLogisticsProposalNeedsApprovalAndRechecksOwnershipAndTerminalState()
+      throws Exception {
+    String token = login("13900007892"),
+        owner = auth.sessions.access("buyer", token).s("owner"),
+        no = id();
+    db.put(
+        "order",
+        owner,
+        no,
+        d(
+            "order_no",
+            no,
+            "status",
+            "shipped",
+            "pay_cents",
+            1,
+            "shipped_at",
+            Instant.now().minusSeconds(10).toString(),
+            "shipment",
+            d("carrier", "LOCAL", "waybill_no", id(), "events", List.of()),
+            "lines",
+            List.of(d("sku_id", "P1001-S1", "image", "/test.webp", "quantity", 1)),
+            "created_at",
+            now(),
+            "shop",
+            d("id", "s-voyage")));
+    String cid = ok("POST", "/agent/conversations", token, d()).s("id");
+    var run = ok("POST", "/agent/conversations/" + cid + "/runs", token, d("text", "物流跟进验收 " + no));
+    var headers = new HttpHeaders();
+    headers.setBearerAuth(token);
+    var stream =
+        http.exchange(
+            "/api/buyer/v1/agent/runs/" + run.s("run_id") + "/events",
+            HttpMethod.GET,
+            new HttpEntity<>(headers),
+            String.class);
+    assertTrue(stream.getBody().contains("propose_logistics_follow"));
+    assertTrue(db.find("logistics-watch", owner, no).isEmpty());
+    var proposal = ok("GET", "/agent/proposals", token, null).rows("items").getFirst();
+    assertEquals("logistics_follow", proposal.s("rule"));
+    var decision = d("decision", "approve", "proposal_version", 1);
+    String key = id(), path = "/agent/proposals/" + proposal.s("id") + "/decision";
+    assertEquals(
+        404, call("POST", path, login("13900007893"), decision, id()).getStatusCode().value());
+    assertEquals("executed", call("POST", path, token, decision, key).getBody().s("status"));
+    assertEquals("executed", call("POST", path, token, decision, key).getBody().s("status"));
+    var watch = db.one("logistics-watch", owner, no);
+    assertEquals(cid, db.one("reminder", owner, watch.s("reminder_id")).s("conversation_id"));
+    var drafts = new ArrayList<Doc>();
+    var tools = new Assistants.BuyerTools(owner, cid, trade, null, drafts);
+    tools.propose_logistics_follow(no);
+    var stale = drafts.getFirst();
+    db.put("proposal", owner, stale.s("id"), stale);
+    db.put("order", owner, no, db.one("order", owner, no).with("status", "completed"));
+    assertEquals(
+        409,
+        call("POST", "/agent/proposals/" + stale.s("id") + "/decision", token, decision, id())
+            .getStatusCode()
+            .value());
+    assertEquals("pending", db.one("proposal", owner, stale.s("id")).s("status"));
+    assertEquals(1, db.list("reminder", owner).size());
+    assertThrows(
+        Fault.class,
+        () ->
+            new Assistants.BuyerTools("another", cid, trade, null, new ArrayList<>())
+                .propose_logistics_follow(no));
+    // 移除合成订单，避免其不完整的经济字段影响其他共享上下文的资金断言。
+    db.sql.update("delete from order_outbox where order_no=?", no);
+    db.sql.update("delete from order_search where order_no=?", no);
+    db.del("order", owner, no);
+  }
+
+  @Test
+  void logisticsFollowAndOperationalReplayAreProtectedByRoleAndOwnership() {
+    String buyer = login("13900007891"),
+        merchant = auth.token("merchant", "s-voyage").s("access_token");
+    assertEquals(
+        404,
+        call("POST", "/orders/missing/logistics-follow", buyer, d("enabled", true), id())
+            .getStatusCode()
+            .value());
+    for (String token : List.of(buyer, merchant)) {
+      var headers = new HttpHeaders();
+      headers.setBearerAuth(token);
+      headers.set("Idempotency-Key", id());
+      assertEquals(
+          401,
+          http.exchange(
+                  "/api/admin/v1/ops/logistics-events",
+                  HttpMethod.GET,
+                  new HttpEntity<>(headers),
+                  Doc.class)
+              .getStatusCode()
+              .value());
+      assertEquals(
+          401,
+          http.exchange(
+                  "/api/admin/v1/ops/logistics-events/LOCAL:event/replay",
+                  HttpMethod.POST,
+                  new HttpEntity<>(d(), headers),
+                  Doc.class)
+              .getStatusCode()
+              .value());
+    }
+    assertEquals(
+        401,
+        http.getForEntity("/api/admin/v1/ops/logistics-events", Doc.class).getStatusCode().value());
+    // 承运商使用独立签名边界，未配置时保持关闭。
+    assertEquals(
+        503,
+        http.postForEntity("/callbacks/logistics/LOCAL", d(), Doc.class).getStatusCode().value());
   }
 
   @Test

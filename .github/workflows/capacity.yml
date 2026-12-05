@@ -1,0 +1,63 @@
+name: Java capacity acceptance
+on:
+  workflow_dispatch:
+    inputs:
+      concurrency:
+        description: 'Concurrent buyers (comma separated, maximum 1000)'
+        default: '16'
+        required: true
+      duration_seconds:
+        description: 'Continuous checkout duration in seconds'
+        default: '3'
+        required: true
+      database:
+        description: 'Database'
+        type: choice
+        options: [h2, mysql]
+        default: h2
+jobs:
+  capacity:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    services:
+      database:
+        image: mysql:8.4.6
+        env:
+          MYSQL_RANDOM_ROOT_PASSWORD: 'yes'
+          MYSQL_DATABASE: cartpilot_acceptance_0123456789abcdef0123456789abcdef
+          MYSQL_USER: cartpilot_test
+          MYSQL_PASSWORD: local-capacity-ci-fixture
+        ports: ['3306/tcp']
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1" --health-interval=5s
+          --health-timeout=3s --health-retries=30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: {distribution: temurin, java-version: '21', cache: maven}
+      - name: Build and test Java
+        run: sh mvnw --batch-mode verify
+      - name: Run all seven scenarios against the packaged application
+        shell: pwsh
+        env:
+          CAPACITY_SIZES: '${{ inputs.concurrency }}'
+          CAPACITY_SECONDS: '${{ inputs.duration_seconds }}'
+          CAPACITY_DATABASE: '${{ inputs.database }}'
+          CAPACITY_MYSQL_PORT: '${{ job.services.database.ports[3306] }}'
+        run: |
+          if ($env:CAPACITY_DATABASE -eq 'mysql') {
+            $env:CARTPILOT_CAPACITY_MYSQL_URL = "jdbc:mysql://127.0.0.1:$env:CAPACITY_MYSQL_PORT/cartpilot_acceptance_0123456789abcdef0123456789abcdef"
+            $env:CARTPILOT_CAPACITY_MYSQL_PASSWORD = 'local-capacity-ci-fixture'
+          }
+          $sizes = @($env:CAPACITY_SIZES.Split(',') | ForEach-Object { [int]$_ })
+          ./scripts/verify/capacity.ps1 -Concurrency $sizes -DurationSeconds ([int]$env:CAPACITY_SECONDS) -SkipBuild -RunDirectory (Join-Path $PWD 'eval/verification/ci-capacity')
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: java-capacity-${{ inputs.database }}
+          path: |
+            eval/verification/ci-capacity/*.json
+            eval/verification/ci-capacity/*.csv
+            eval/verification/ci-capacity/*.jsonl
+            eval/verification/ci-capacity/*.log
+          if-no-files-found: warn
