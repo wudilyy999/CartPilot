@@ -47,7 +47,7 @@ public final class Capacity implements AutoCloseable {
   final List<Doc> stages = new ArrayList<>();
   final Map<String, Meter> meters = new ConcurrentHashMap<>();
   final AtomicInteger sampleCount = new AtomicInteger();
-  final PrintWriter raw, resources, journalFile;
+  final PrintWriter raw, resources, journalFile, errorsFile;
   final ScheduledExecutorService sampler = Executors.newSingleThreadScheduledExecutor();
   final ConcurrentLinkedQueue<Attempt> journal = new ConcurrentLinkedQueue<>();
   long projectionWaitMs;
@@ -189,6 +189,12 @@ public final class Capacity implements AutoCloseable {
         new PrintWriter(
             Files.newBufferedWriter(
                 dir.resolve("order-requests.jsonl"),
+                StandardCharsets.UTF_8,
+                StandardOpenOption.CREATE_NEW));
+    errorsFile =
+        new PrintWriter(
+            Files.newBufferedWriter(
+                dir.resolve("errors.jsonl"),
                 StandardCharsets.UTF_8,
                 StandardOpenOption.CREATE_NEW));
   }
@@ -345,6 +351,32 @@ public final class Capacity implements AutoCloseable {
           code,
           reference);
     }
+    if (!reply.ok())
+      synchronized (errorsFile) {
+        errorsFile.println(
+            json(
+                d(
+                    "stage",
+                    stage,
+                    "phase",
+                    phase,
+                    "buyer",
+                    actor,
+                    "sequence",
+                    sequence,
+                    "attempt",
+                    attempt,
+                    "http_status",
+                    status,
+                    "code",
+                    code,
+                    "message",
+                    result.s("message"),
+                    "request_key",
+                    key)));
+        errorsFile.flush();
+        require(!errorsFile.checkError(), "错误原件写入失败");
+      }
     sampleCount.incrementAndGet();
     return reply;
   }
@@ -803,7 +835,9 @@ public final class Capacity implements AutoCloseable {
                     buyer(
                         a.buyer, "recovery", a.sequence, 2, "POST", "/orders", a.body, a.key, 120);
                 if (!retry.ok()) {
-                  require(exhausted && stockRejected(retry), "订单未恢复：" + retry.code);
+                  require(
+                      exhausted && stockRejected(retry),
+                      "订单未恢复：" + retry.code + " " + retry.body.s("message"));
                   return Optional.<Purchase>empty();
                 }
                 found =
@@ -1215,9 +1249,13 @@ public final class Capacity implements AutoCloseable {
                                 List.of(d("sku_id", sku, "quantity", 1))),
                             "prepare-" + key,
                             timeout);
-                    if (prepared.ok())
-                      attempts.add(order(b, sku, request(prepared.body), key, "submit", seq, 1));
-                    else errors.add(prepared);
+                    if (prepared.ok()) {
+                      var submitted = order(b, sku, request(prepared.body), key, "submit", seq, 1);
+                      attempts.add(submitted);
+                      acceptable(submitted.first, false, false);
+                      if (unknown(submitted.first) && !resolveDuringLoad(submitted, until.get()))
+                        break;
+                    } else errors.add(prepared);
                   }
                   return null;
                 }));
@@ -1254,6 +1292,40 @@ public final class Capacity implements AutoCloseable {
             true,
             "unresolved_orders",
             0));
+  }
+
+  /** 一位买家的上一笔结果未明时保持同一意图，避免新订单抢先锁定旧报价选中的券。 */
+  boolean resolveDuringLoad(Attempt a, long deadline) {
+    for (int retry = 2; System.nanoTime() < deadline; retry++) {
+      var lookup =
+          buyer(
+              a.buyer,
+              "load-lookup",
+              a.sequence,
+              retry,
+              "GET",
+              "/orders/by-request/" + a.key,
+              null,
+              id(),
+              timeout);
+      acceptable(lookup, false, false);
+      if (lookup.ok() && lookup.body.s("status").equals("created")) return true;
+      if (System.nanoTime() >= deadline) return false;
+      var replay =
+          buyer(
+              a.buyer,
+              "load-recovery",
+              a.sequence,
+              retry,
+              "POST",
+              "/orders",
+              a.body,
+              a.key,
+              timeout);
+      acceptable(replay, false, false);
+      if (replay.ok()) return true;
+    }
+    return false;
   }
 
   List<Purchase> pending(int n, String label) throws Exception {
@@ -1904,6 +1976,7 @@ public final class Capacity implements AutoCloseable {
     boolean resourceError = resources.checkError();
     resources.close();
     journalFile.close();
+    errorsFile.close();
     raw.flush();
     raw.close();
     if (app != null && app.isAlive()) {

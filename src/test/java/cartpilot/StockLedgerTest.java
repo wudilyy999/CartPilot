@@ -254,4 +254,41 @@ class StockLedgerTest {
     assertEquals(0, rows.stream().mapToInt(r -> r.n("delta_reserved")).sum());
     assertEquals(1, rows.stream().mapToInt(r -> r.n("delta_sold")).sum());
   }
+
+  @Test
+  void aNewIntentCanInvalidateAnUnresolvedQuoteByLockingItsCoupon() {
+    var template =
+        trade.marketing.template(
+            "s-voyage",
+            d(
+                "title",
+                "合成并发券",
+                "kind",
+                "full_reduction",
+                "value",
+                1,
+                "threshold_cents",
+                2,
+                "total",
+                1,
+                "per_user_limit",
+                1,
+                "valid_from",
+                Instant.now().minusSeconds(60).toString(),
+                "valid_to",
+                Instant.now().plusSeconds(600).toString()),
+            id());
+    trade.marketing.claim(f.owner, template.s("id"), id());
+    var unknownIntent = request(prepare());
+    var laterIntent = trade.order(f.owner, id(), request(prepare()));
+    var failure = assertThrows(Fault.class, () -> trade.order(f.owner, id(), unknownIntent));
+    assertEquals("所选券已失效", failure.getMessage());
+    assertEquals(8, stock(a));
+    assertEquals(7, stock(b));
+    office.cancel(f.owner, laterIntent.rows("orders").getFirst().s("order_no"), id());
+    var resumed = trade.order(f.owner, id(), unknownIntent);
+    assertEquals("pending_payment", resumed.s("status"));
+    assertEquals(8, stock(a));
+    assertEquals(7, stock(b));
+  }
 }
