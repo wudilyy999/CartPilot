@@ -66,7 +66,7 @@
 | 前端 | 全工作区类型检查、三端生产构建、买家 49 个用例通过：[类型](../../../eval/verification/capacity-web-typecheck-2.log)、[测试](../../../eval/verification/capacity-buyer-tests.log)、[构建](../../../eval/verification/capacity-web-build.log) |
 | 内存修复与完整 MySQL 回归 | 67 项 H2 回归、7 阶段分批审计试跑通过；MySQL 39 项完整业务及 14 项物流／库存用例通过：[H2](../../../eval/verification/capacity-memory-regression-3.log)、[试跑](../../../eval/verification/capacity-memory-pilot-3.log)、[MySQL](../../../eval/verification/capacity-mysql-final-regression.log) |
 | 原键意图恢复复测 | 69 项 Java 回归和 7 场景通过；MySQL 39 项业务及 15 项物流／库存用例通过：[Java](../../../eval/verification/capacity-client-recovery-regression.log)、[七场景](../../../eval/verification/capacity-client-recovery-pilot.log)、[MySQL](../../../eval/verification/capacity-mysql-final-regression-2.log) |
-| 500／1000 完整容量验收 | 内存及旧报价券竞争两轮失败已保留；按原键维持意图后冻结源码，重新执行 H2 与 MySQL 各 14 阶段，结果及原件另行补记 |
+| 500／1000 完整容量验收 | 源码 `784c7e4`，H2 14 阶段／265,768 请求，MySQL 14 阶段／177,028 请求，均正常退出且独立复核通过；首次超时与传输异常全部保留。[H2 原件](../../../eval/verification/capacity-20261205-150052-61010a/)、[MySQL 原件](../../../eval/verification/mysql-run-45e3676e7b0b49609fe87822253b2211/capacity/)、[公开完整矩阵](../../面试演示/Java高并发实测.md) |
 
 ### 失败与复测
 
@@ -78,6 +78,14 @@
 5. 500／1000 完整 H2 首轮在 `cancel-500` 审计期间，驱动 JVM 发生内存耗尽，业务 JVM 正常。此前五个场景通过，60 秒持续负载核对 16,860 个交易，首次明确业务错误为零；没有计为完整通过。[原始运行目录](../../../eval/verification/capacity-20261205-142624-339458/)、[启动与异常日志](../../../eval/verification/capacity-full-h2.log)。原件保留当时的 running 状态，未伪造完整终态。修复统计保留完整 HTTP 回执及全表回执审计的内存负担：统计只保留时延／码，按本轮业务号 256 条分批审计，已完成阶段释放统计与恢复日志，业务配置与应用堆保持不变；后续启动器另写 JVM 退出状态，资源故障也明确失败。
 
 6. 分批审计版本的 H2 完整复测在持续负载结束后有一个原键恢复返回 409，明确保留失败。买家 418 的第 0 笔结果未知时，驱动继续发起了后续订单，产生旧报价券竞争；恢复清理完成 16,924 笔本轮未付款交易，失败结论保持不变。[目录](../../../eval/verification/capacity-20261205-145120-aed8cf/)、[日志](../../../eval/verification/capacity-full-h2-2.log)。新增确定性券竞争复现，买家结果未知时先以原键查单／重放，在当前负载预算内确认该意图后再准备下一笔；首次响应与 load-recovery 仍单独统计，保留 3 秒预算和券检查。新增逐错误 JSONL，后续恢复失败同时记录具体业务原因。
+
+## 完成结果与容量结论
+
+2026-12-05 16:00（Asia/Shanghai）两种数据库、两个并发规模、七场景全部到达业务通过终态，驱动退出码均为 0；独立复算分别核对 265,768 与 177,028 条请求，共 28 阶段／442,796 条请求。代码及运行环境冻结在 `784c7e42425b3e820d11e3e132f23e87c8caf2c4`，工作区干净。[H2 日志](../../../eval/verification/capacity-full-h2-3.log)、[MySQL 日志](../../../eval/verification/capacity-full-mysql.log)。
+
+首次响应与恢复后的一致性分开报告。MySQL 1000 买家持续负载首次结算 366／52,242，首次订单 0／366，恢复核对 366 个交易，当前写锁与排队配置的容量限制明确保留。最终 500／1000 关单及物流异常分别核对了库存、券、支付、默认后台投影、消息编号、会话、读列表与重投一次副作用；没有取消业务检查或调大首次预算。[完整实测报告](../../面试演示/Java高并发实测.md)、[脱敏指标](../../../eval/capacity/2026-12-05/results.json)。
+
+本轮新脚本及对账器无 Go 工具链依赖，代码均在 Java 测试源码树；生产 JAR 不包含容量驱动。69 项 Java 回归、54 项真实 MySQL 回归、买家 49 项前端用例、三端生产构建与 58 页面浏览器验收的原件见阶段表。真实外部模型及支付／承运商生产联调没有纳入此容量结果。
 
 ## 链路口径与启用／回滚
 

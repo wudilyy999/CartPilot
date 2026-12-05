@@ -45,3 +45,14 @@
 一次同店购买含三个规格。两种旅行套装规格可用 101 分专享券，第三件商品原价购买。旧版本按全店金额分摊，让第三件商品承担了 71 分折扣。订单总价仍然正确，单独退第三件时暴露了误差。
 
 复现用例 `PlatformTest#productScopedCouponOnlyReducesEligibleRefundableLines` 同时检查结算页明细、订单明细以及活动外商品的全价退款。讲解时可顺着 `Marketing.pricedLines` 看店铺券的适用范围、平台补贴的分摊基数，以及余数如何落到最后一条适用明细。[分摊实现](../../src/main/java/cartpilot/Marketing.java) · [失败与修复记录](../改动记录/2026-12-02/跨店优惠与支付对账.md)
+
+## 从小规模正确性验收到 500／1000 买家压力
+
+```powershell
+./scripts/verify/capacity.ps1 -Concurrency @(500,1000) -DurationSeconds 60
+./scripts/verify/mysql.ps1 -MySqlHome '本机 MySQL 目录' -Capacity -Concurrency @(500,1000) -DurationSeconds 60
+```
+
+Java 虚拟线程驱动独立业务 JAR 经真实 HTTP 执行七种负载。重点观察首次回执和原键恢复的差别、热点与分散库存受到同一全局写锁的影响、取消后的预占／释放流水，以及千条物流通知的会话与重投去重。每次独立创建数据库，保存 CSV 并复算；[完整实测结果](Java高并发实测.md)包含未满足首次预算的 MySQL 1000 档。
+
+物流通知可先用 `PlatformTest#agentScopeLogisticsProposalNeedsApprovalAndRechecksOwnershipAndTerminalState` 展示 AgentScope 提案、用户批准和归属／终态复核，再用 `LogisticsEventsTest` 展示签名、暂停、重投、死信回滚与重开恢复。浏览器旅程也覆盖订单页开启及提醒页暂停／恢复。

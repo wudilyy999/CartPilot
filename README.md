@@ -2,7 +2,7 @@
 
 CartPilot 派生自 [Zesadv7/voyacart-agent](https://github.com/Zesadv7/voyacart-agent)，基线提交为 `8fea70cfde094c29b122e52ae2bcb98c5b98cd71`。买家、商家和运营前端沿用 React，后端使用 Java 21、Spring Boot 和 JDBC，默认使用本地 H2，另提供 MySQL 配置。购物与经营助手通过 AgentScope Java 1.0.12 调用模型。许可证及素材来源见 [来源说明](SOURCE_PROVENANCE.md)。
 
-工程演示可从[商家 AgentScope 改价、热点下单与故障恢复](docs/面试演示/Java工程走读.md)开始。已发布的源码、可运行 JAR 和验收摘要见 [v1.0.0](https://github.com/wudilyy999/CartPilot/releases/tag/v1.0.0)。
+工程演示可从[商家 AgentScope 改价、热点下单与故障恢复](docs/面试演示/Java工程走读.md)开始。首版源码、可运行 JAR 和验收摘要见 [v1.0.0](https://github.com/wudilyy999/CartPilot/releases/tag/v1.0.0)。
 
 ## 本地运行
 
@@ -52,7 +52,7 @@ Windows PowerShell 可执行 `./scripts/verify/package.ps1` 导出当前 Git 提
 ./scripts/verify/mysql.ps1 -MySqlHome '本机 MySQL 目录' -Capacity -Concurrency @(500,1000) -DurationSeconds 60
 ```
 
-迁移矩阵、失败／复测、资源记录及实测结果见 [Java 高并发完整迁移](docs/改动记录/2026-12-05/Java高并发完整迁移.md)。买家在已发货订单页可明确开启物流异常提醒，也可让 AgentScope 提出待确认的跟进提案；承运商签名配置和死信恢复见 [物流跟进与通知](docs/改动记录/2026-12-05/物流跟进与通知.md)。
+H2／MySQL 的 500／1000 买家共 28 阶段、442,796 条请求已独立复核，库存、券、回执与消息一致性通过；首次超时和排队瓶颈保留在 [完整实测报告](docs/面试演示/Java高并发实测.md)。迁移矩阵、失败／复测和资源记录见 [Java 高并发完整迁移](docs/改动记录/2026-12-05/Java高并发完整迁移.md)。买家在已发货订单页可明确开启物流异常提醒，也可让 AgentScope 提出待确认的跟进提案；承运商签名配置和死信恢复见 [物流跟进与通知](docs/改动记录/2026-12-05/物流跟进与通知.md)。
 
 ## 本地复核
 
